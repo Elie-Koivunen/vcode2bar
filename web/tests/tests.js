@@ -232,6 +232,26 @@
     eq("own PDF reads back", r.codes.map((x) => x.raw), [e.code]);
   });
 
+  await section("EPC payment QR codes: same verdicts and payloads as the Python version", async () => {
+    for (const x of V.epc_parse) {
+      const name = JSON.stringify(x.payload).slice(0, 60);
+      if (x.code) { eq(`${name} -> code`, VC.parseEpc(x.payload).raw, x.code); continue; }
+      try { VC.parseEpc(x.payload); check(name, false, "accepted"); }
+      catch (e) { eq(`${name} message`, e.message, x.message); }
+    }
+    for (const x of V.epc_build) eq(`payload ${x.code.slice(0, 12)} ${x.bic}`, VC.epcPayload(VC.parse(x.code), x.name, x.bic), x.payload);
+    for (const x of V.epc_build_errors) throwsField(`payload error ${x.field} '${x.name.slice(0, 8)}'`, () => VC.epcPayload(VC.parse(x.code), x.name, x.bic), x.field);
+    // a QR code made here reads back to the same code, at full size and reduced
+    const x = V.epc_build[1];
+    const c = VCRender.qrCanvas(await VCReader.epcMatrix(x.payload));
+    eq("QR module size and quiet zone", c.width % VCRender.QR.modulePx, 0);
+    eq("own QR code reads back", (await VCReader.readCanvas(c, "qr")).codes.map((v) => v.raw), [x.code]);
+    eq("own QR code reads back at 1/4 size", (await VCReader.readCanvas(VCReader.toCanvas(c, c.width / 4, c.height / 4), "qr")).codes.map((v) => v.raw), [x.code]);
+    const bytes = await VCRender.qrPng(await VCReader.epcMatrix(x.payload));
+    eq("QR PNG signature", [...bytes.slice(1, 4)].map((b) => String.fromCharCode(b)).join(""), "PNG");
+    check("reader still works after the writer loaded", (await VCReader.verifyCanvas(VCRender.canvas(V.valid[0].code, false, 600), V.valid[0].code)));
+  });
+
   await section("files made by the Python version", async () => {
     for (const f of V.files) {
       const blob = await (await fetch("fixtures/" + f.file)).blob();
@@ -240,6 +260,7 @@
       if (f.rejected_contains) check(`${f.file} rejected`, r.rejected.some((x) => x.includes(f.rejected_contains)), r.rejected);
       if (f.error) eq(`${f.file} error`, r.error, f.error);
       if (f.error_any) check(`${f.file} has an error`, !!r.error, r);
+      if (f.error_contains) check(`${f.file} error`, (r.error || "").includes(f.error_contains), r.error);
     }
   });
 
@@ -312,6 +333,19 @@
     const jpg = await (await fetch("fixtures/py_rot90.jpg")).blob();
     await A.readFiles([new W.File([jpg], "photo.jpg", { type: "image/jpeg" })]);
     check("photo read, shown with its source", A.state.vb && A.state.vb.raw === c0 && $("status").textContent.includes("photo.jpg"), $("status").textContent);
+    step("6b EPC QR code: saved as PNG (name asked), reads back; a bad name is reported");
+    check("QR button enabled", !$("btn-qr").disabled);
+    eq("QR button label", $("btn-qr").textContent, VC_STRINGS.en.save_qr);
+    W.prompt = () => "Testi Oy";
+    const saved = await A.saveQr();
+    check("QR saved", saved && saved.payload.includes("\nTesti Oy\n"), saved && saved.payload);
+    const qrBlob = new W.Blob([saved.bytes], { type: "image/png" });
+    eq("saved QR reads back", (await VCReader.readFile(qrBlob, "qr.png")).codes.map((v) => v.raw), [c0]);
+    await A.saveQr("x".repeat(80));
+    check("too long name reported", $("dlg-notice").open && $("notice-text").textContent.includes("70"), $("notice-text").textContent);
+    $("dlg-notice").close();
+    W.prompt = () => null;
+    eq("cancelled prompt saves nothing", await A.saveQr(), null);
     step("7 pasting text anywhere on the page"); // 7 pasting text anywhere on the page
     const dt = new W.DataTransfer(); dt.setData("text/plain", "Pay " + c9);
     D.body.dispatchEvent(new W.ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));

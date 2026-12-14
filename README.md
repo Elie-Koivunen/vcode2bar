@@ -74,12 +74,11 @@ not even Python. Choose an **installer** or a **portable** package:
 
 | File | What it is |
 |---|---|
-| `vcode2bar-<version>-windows-x64-setup.exe` | **Windows installer.** Installs for your user account without administrator rights (or for all users), adds a Start-menu entry, an optional desktop icon and, optionally, the command-line tool to PATH. It checks for the Microsoft Visual C++ 2013 runtime that the barcode reader needs, and offers to download and install it from microsoft.com. Uninstall from *Settings → Apps*. |
+| `vcode2bar-<version>-windows-x64-setup.exe` | **Windows installer.** Installs for your user account without administrator rights (or for all users), adds a Start-menu entry, an optional desktop icon and, optionally, the command-line tool to PATH. Uninstall from *Settings → Apps*. |
 | `vcode2bar-<version>-windows-x64-portable.zip` | **Windows, portable.** Unzip anywhere and run `vcode2bar.exe` (window) or `vcode2bar-cli.exe` (command line). Nothing is installed. |
-| `vcode2bar-<version>-linux-x64-setup.sh` | **Linux installer.** Run `sh vcode2bar-<version>-linux-x64-setup.sh`. It checks for the ZBar library and offers to install it with your distribution's package manager (apt, dnf, zypper or pacman), then installs vcode2bar for your user (`~/.local`; `/usr/local` as root) with a menu entry. `--help` lists the options (`--yes`, `--prefix`, `--uninstall`, …). |
-| `vcode2bar-<version>-linux-x64-portable.tar.gz` | **Linux, portable.** Unpack and run `./vcode2bar`. For reading barcodes from images and PDFs, install ZBar yourself (see `README.txt` inside). |
+| `vcode2bar-<version>-linux-x64-setup.sh` | **Linux installer.** Run `sh vcode2bar-<version>-linux-x64-setup.sh`. It installs vcode2bar for your user (`~/.local`; `/usr/local` as root) with a menu entry. `--help` lists the options (`--yes`, `--prefix`, `--uninstall`, …). |
+| `vcode2bar-<version>-linux-x64-portable.tar.gz` | **Linux, portable.** Unpack and run `./vcode2bar`. |
 | `SHA256SUMS.txt` | Checksums of all files: `sha256sum -c SHA256SUMS.txt`. |
-| `zbar-0.10.tar.bz2`, `libiconv-1.14.tar.gz` | Source code of the LGPL libraries in the Windows packages (see [third-party notices](THIRD-PARTY-NOTICES.txt)). |
 
 The packages are tested on Windows and on Debian 12, Ubuntu 22.04 and 24.04, Fedora, openSUSE
 Tumbleweed and Arch Linux before each release.
@@ -89,39 +88,37 @@ Tumbleweed and Arch Linux before each release.
 Get the code with `git clone https://github.com/Elie-Koivunen/vcode2bar.git`, or *Code → Download ZIP*
 on GitHub. vcode2bar is a single file, so `vcode2bar.py` on its own is enough to run it.
 
-`python-barcode` and `pillow` are required. `pyzbar` (image reading, read-back check) and `pypdfium2`
-(PDF invoices) are optional. The app tells you what's missing (*Help → Check components*, or `--deps`).
+Python 3.11 or newer. `python-barcode` and `pillow` are required. `zxing-cpp` (reading barcodes and EPC QR
+codes from images, read-back check) and `pypdfium2` (PDF invoices) are optional; both are plain pip wheels
+with no system libraries to install. The app tells you what's missing (*Help → Check components*, or `--deps`).
 
 **Windows**
 ```powershell
 py -m pip install -r requirements.txt
 py vcode2bar.py                 # or double-click launch_vcode2bar.bat
 ```
-The pyzbar wheel for Windows includes the zbar DLLs. If importing it fails, install the Visual C++ 2013
-Redistributable (x64).
 
 **macOS**
 ```bash
-brew install zbar
 pip install -r requirements.txt
 python vcode2bar.py
 ```
 
-**Ubuntu 24.04** (python-barcode and pypdfium2 aren't packaged in Ubuntu, so they come from pip in a venv)
+**Ubuntu 24.04** (the Python packages come from pip in a venv; Pillow 13 isn't in Ubuntu yet)
 ```bash
-sudo apt install python3-tk python3-pil python3-pil.imagetk python3-pyzbar libzbar0t64 python3-venv xclip
+sudo apt install python3-tk python3-venv xclip
 python3 -m venv --system-site-packages ~/.venvs/vcode2bar
-~/.venvs/vcode2bar/bin/pip install python-barcode pypdfium2
+~/.venvs/vcode2bar/bin/pip install -r requirements.txt
 ~/.venvs/vcode2bar/bin/python vcode2bar.py --deps     # every line should say OK
 ```
-On Ubuntu 22.04 and older the zbar package is called `libzbar0`.
+Ubuntu 22.04 ships Python 3.10, which is too old: use a newer Python (for example from the deadsnakes PPA or `uv`).
 
 **WSL2 (Ubuntu on Windows)**: install as for Ubuntu. The GUI runs through WSLg, and vcode2bar uses
 Windows for printing, the clipboard and the Downloads folder (details in the
 [user guide](docs/USER_GUIDE.md#wsl-notes)). Or run it natively on Windows as above.
 
 **As a command** (optional, any OS): `pip install .` or `pipx install .` in the cloned folder (add
-`".[read]"` for pyzbar + pypdfium2), or straight from GitHub with
+`".[read]"` for zxing-cpp + pypdfium2), or straight from GitHub with
 `pipx install "git+https://github.com/Elie-Koivunen/vcode2bar.git"`. This gives you `vcode2bar` and
 `vcode2bar-gui` on your PATH.
 
@@ -192,10 +189,10 @@ python vcode2bar.py --selftest [RUNS]      # headless Linux: xvfb-run -a python 
 ```
 
 Six suites: `core`, `create`, `read/csv`, `batch`, `platform` and `gui`. Together that is about
-970 checks per run, including all 18 official Finanssiala test invoices and hundreds of random codes
+1040 checks per run, including all 18 official Finanssiala test invoices and hundreds of random codes
 rendered and decoded back. The GitHub Actions workflow
 [`selftest.yml`](.github/workflows/selftest.yml) runs them on Windows, Ubuntu 22.04 and
-Ubuntu 24.04 with Python 3.9 and 3.12 on every push and pull request.
+Ubuntu 24.04 with Python 3.11 and 3.13 on every push and pull request.
 Details: [developer guide → Tests](docs/DEVELOPMENT.md#tests).
 
 The **web version** has its own test page (about 1,730 checks). It compares the JavaScript with
@@ -259,8 +256,7 @@ Releases up to and including 1.5.0 were published under the PolyForm Noncommerci
 and copies of them keep those terms.
 
 **Third-party components and trademarks:** the packages and the web version include third-party
-libraries under their own licences (Python, Tcl/Tk, Pillow, python-barcode, pyzbar, ZBar and libiconv
-(LGPL-2.1, Windows only), pypdfium2/PDFium, PyInstaller, Inno Setup, zxing-wasm, PDF.js).
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists them with their licences, the source of the
-LGPL libraries, and the trademark and non-affiliation notices; the program shows it under
+libraries under their own licences (Python, Tcl/Tk, Pillow, python-barcode, zxing-cpp (with
+Zint), pypdfium2/PDFium, PyInstaller, Inno Setup, zxing-wasm, PDF.js).
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists them with their licences and the trademark and non-affiliation notices; the program shows it under
 *Help → Third-party licences* and with `--licenses`.

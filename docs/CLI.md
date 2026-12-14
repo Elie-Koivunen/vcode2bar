@@ -63,7 +63,9 @@ into one list, and the output options apply to all of them.
 | `-o STEM`, `--output STEM` | Write images as `STEM.png` / `.svg` / `.pdf`. With several codes: `STEM_1.png`, `STEM_2.png`, … |
 | `--format png\|svg\|pdf\|both\|all` | `both` = png + svg (default), `all` = png + svg + A4 PDF. |
 | `--text` | Print the digits under the bars. The bank specification says **not** to; off by default. |
-| `--verify` | Decode every written PNG again with zbar and compare it with the code (exit 3 on mismatch). Adds PNG to the formats if needed. |
+| `--verify` | Decode every written PNG (and the EPC QR code with `--qr`) again with zxing-cpp and compare it with the code (exit 3 on mismatch). Adds PNG to the formats if needed. |
+| `--qr NAME` | Also write an EPC QR code (SEPA payment QR) for the recipient `NAME` as `STEM_qr.png` / `.svg`, and put it on the PDF page. Needs image output (`-o`). |
+| `--bic BIC` | Recipient's BIC for the EPC QR code (optional; with it the code uses EPC version 001, without it 002). |
 | `--json` | Print decoded fields as JSON (same fields as CSV). Informational messages go to stderr. |
 | `--csv FILE` | Also write the decoded fields to a CSV file. |
 | `--excel` | CSV for Nordic Excel: `;` separator, decimal comma, UTF-8 BOM, and codes as `="…"` text so the 54 digits don't turn into `4.6E+53`. |
@@ -85,6 +87,11 @@ python vcode2bar.py --create --iban "FI79 4405 2020 0360 82" --amount 4883,15 \
                    --ref 868516259619897 --due 12.06.2010 --code-only
 python vcode2bar.py --create --iban "FI79 4405 2020 0360 82" --amount 4883,15 \
                    --ref 868516259619897 --due 12.06.2010 -o lasku --format all --verify
+
+
+# the same with an EPC QR code (SEPA payment QR) beside the barcode
+python vcode2bar.py --create --iban "FI79 4405 2020 0360 82" --amount 4883,15 \
+                   --ref 868516259619897 --due 12.06.2010 -o lasku --format all --verify --qr "Testi Oy"
 
 # reference helpers
 python vcode2bar.py --ref-fi 4090            # 40905

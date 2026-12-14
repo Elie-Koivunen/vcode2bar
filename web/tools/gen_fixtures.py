@@ -177,6 +177,33 @@ def main() -> None:
     out["batch"] = bat
     out["batch_columns"] = {k: list(names) for k, names in v.BATCH_COLUMNS.items()}
 
+    # --- EPC payment QR codes: Python's verdict on each payload, and the payloads it builds
+    guide = ("BCD\n001\n1\nSCT\nOKOYFIHH\nAsiakas T. Meikäläinen\nFI7944052020036082\nEUR158.24\n\n"
+             "RF07663321328510\n\nReqdExctnDt/2014-01-22")
+    payloads = [guide, guide.replace("\n", "\r\n"), "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\n\n\n1232",
+                "BCD\n002\n1\nSCT\n\nX\nDE89370400440532013000\nEUR1\n\nRF18539007547034",
+                "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n\nInvoice 1043",
+                "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1000000\n\n1232",
+                "BCD\n001\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1232",
+                "BCD\n002\n1\nSCT\n\n\nFI7944052020036082\nEUR1\n\n1232",
+                "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1233",
+                "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1,00\n\n1232",
+                "BCD\n003\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1232",
+                "https://example.com"]
+    epc = []
+    for pl in payloads:
+        try:
+            epc.append({"payload": pl, "code": v.parse_epc(pl).raw})
+        except v.VirtualBarcodeError as e:
+            epc.append({"payload": pl, "message": str(e)})
+    out["epc_parse"] = epc
+    names = ["Asiakas T. Meikäläinen", "  Åbo   Båtklubb rf ", "Oy Ab"]
+    out["epc_build"] = [{"code": e["code"], "name": names[i % 3], "bic": ["", "okoyfihh", "NDEAFIHHXXX"][i % 3],
+                         "payload": v.epc_payload(v.parse(e["code"]), names[i % 3], ["", "okoyfihh", "NDEAFIHHXXX"][i % 3])}
+                        for i, e in enumerate(valid[:40]) if v.parse(e["code"]).reference.isalnum()]
+    out["epc_build_errors"] = [{"code": c0, "name": n, "bic": b, "field": err_of(v.epc_payload, v.parse(c0), n, b)["field"]}
+                               for n, b in [("", ""), ("x" * 71, ""), ("Oy", "OKOY"), (" \t ", "")]]
+
     # --- display formatting
     out["format"] = [{"code": e["code"], "iban": v.fmt_iban(v.parse(e["code"]).iban),
                       "amount": {lang: v.fmt_amount(v.parse(e["code"]), lang) for lang in v.T},
@@ -212,6 +239,19 @@ def main() -> None:
     files.append({"file": "py_nothing.pdf", "codes": [], "error_any": True})
     (fx / "not_an_image.png").write_bytes(b"\x89PNG garbage")
     files.append({"file": "not_an_image.png", "codes": [], "error_any": True})
+    (fx / "py_damaged.pdf").write_bytes(b"%PDF-1.4\ngarbage")
+    files.append({"file": "py_damaged.pdf", "codes": [], "error_contains": "not a readable PDF"})
+    # EPC payment QR codes: alone, next to the bank barcode of the same payment, a foreign account
+    qr = v.render_epc_image(v.epc_payload(v.parse(c9), "Asiakas T. Meikäläinen", "OKOYFIHH"))
+    qr.save(fx / "py_epc_qr.png")
+    files.append({"file": "py_epc_qr.png", "codes": [c9]})
+    page = Image.new("L", (b.width, b.height + qr.height + 100), 255)
+    page.paste(qr, (0, 0)); page.paste(b, (0, qr.height + 100))
+    page.resize((page.width // 2, page.height // 2)).save(fx / "py_epc_and_bar.png")
+    files.append({"file": "py_epc_and_bar.png", "codes": [c9]})
+    v.render_epc_image("BCD\n002\n1\nSCT\n\nX\nDE89370400440532013000\nEUR1.00\n\nRF18539007547034") \
+        .save(fx / "py_epc_foreign.png")
+    files.append({"file": "py_epc_foreign.png", "codes": [], "rejected_contains": "not Finnish"})
     for f in files:                                     # the Python reader agrees with every fixture
         r = v.read_file(fx / f["file"])
         assert sorted(x.raw for x in r.codes) == sorted(f["codes"]), (f, r.summary())
