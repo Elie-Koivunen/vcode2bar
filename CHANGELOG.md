@@ -37,6 +37,9 @@ zxing-cpp instead of ZBar, EPC QR codes (SEPA payment QR), Python 3.11+, and the
 - A damaged, password-protected or non-PDF file named `.pdf`, or an image over Pillow's pixel limit,
   crashed `--read` with a traceback and stopped the batch. Each now gives a one-line error for that
   file (exit 5) and the other files are still read. The web version reports damaged PDFs the same way.
+- **Licence notices match the packages** ([#1](https://github.com/Elie-Koivunen/vcode2bar/issues/1)): the
+  DejaVu font, the Linux system libraries, the Microsoft runtime and, for the web version, Zint are now
+  listed, with their licence texts. The build stops if a package contains anything that isn't listed.
 
 ## 1.5.0 – 2026-10-16
 

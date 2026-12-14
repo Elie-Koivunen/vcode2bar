@@ -22,7 +22,7 @@ packaging/
 ├── requirements.txt         exact versions of the bundled libraries and of PyInstaller
 ├── windows/vcode2bar.iss    the Windows installer
 ├── linux/setup-header.sh    the Linux installer script (the program is appended as a payload)
-├── licenses/                licence texts that no Python package ships (Tcl/Tk, Zint, Inno Setup)
+├── licenses/                licence texts that no Python package ships (Tcl/Tk, Zint, DejaVu, Inno Setup)
 ├── assets/                  vcode2bar.ico / vcode2bar.png (made by make_icon.py)
 └── make_icon.py
 ```
@@ -40,8 +40,13 @@ full licence text of every bundled component (collected from the installed packa
 - **Third-party components:** every bundled component is listed in `THIRD-PARTY-NOTICES.txt` with its
   licence, and its full licence text is in the package's `licenses/` folder. A new or updated
   dependency must be added there before release.
-- **Nothing GPL or LGPL is bundled** apart from the PyInstaller bootloader, whose exception allows
-  it. zxing-cpp is Apache-2.0 and includes the BSD-licensed Zint backend, whose licence text
+- **The build stops on an unlisted part:** `build.py` knows every native library and font in the
+  packages (`check_bundled`). Anything else ends the build until it's added there and in the notices.
+- **Linux system libraries** (X11, OpenSSL, the GCC runtime and others) come from the Ubuntu system
+  that builds the package. `build.py` adds their licence texts and source addresses to
+  `licenses/system-libraries/`. Build release packages on Ubuntu, as the workflow does.
+- **GPL parts:** only the PyInstaller bootloader and, on Linux, the GCC runtime libraries, both with
+  an exception that allows it. No LGPL libraries. zxing-cpp is Apache-2.0 and includes the BSD-licensed Zint backend, whose licence text
   zxing-cpp's package doesn't ship: `build.py` adds it from `licenses/zint-license.txt`.
 - **No prerequisites are downloaded.** The C++ runtime that zxing-cpp's Windows package needs is
   inside that package (`zxing_cpp.libs`), and `vcode2bar.spec` ships it next to the program.

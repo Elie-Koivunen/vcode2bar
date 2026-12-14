@@ -95,8 +95,79 @@ def collect_licenses(app: Path) -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
     shutil.copy2(PKG / "licenses" / "zint-license.txt", lic / "zxing-cpp" / "zint-LICENSE.txt")
+    shutil.copy2(PKG / "licenses" / "dejavu-license.txt", lic / "dejavu-license.txt")
     if WINDOWS:
         shutil.copy2(PKG / "licenses" / "inno-setup-license.txt", lic / "inno-setup-license.txt")
+    else:
+        collect_system_licenses(app)
+
+
+# Every native file in a package must be known here and named in THIRD-PARTY-NOTICES.txt. A build with
+# anything else stops, so that a new or changed dependency can't slip in without its licence.
+# Files inside a Python package's own folder are covered by that package's licence files.
+PACKAGE_DIRS = {"PIL", "pillow.libs", "pypdfium2", "pypdfium2_raw", "zxingcpp", "zxing_cpp.libs", "python3.12"}
+KNOWN_WINDOWS = re.compile(
+    r"python3(12)?\.dll|vcruntime140(_1)?\.dll|msvcp140(-[0-9a-f]+)?\.dll|ucrtbase\.dll|api-ms-win-[a-z0-9-]+\.dll"
+    r"|libcrypto-3\.dll|libssl-3\.dll|libffi-8\.dll|tcl86t\.dll|tk86t\.dll|zlib1\.dll|[a-z0-9_]+\.pyd|[a-z0-9_]+\.cp312-win_amd64\.pyd", re.I)
+KNOWN_LINUX = re.compile(
+    r"libpython3\.12\.so\.1\.0|[A-Za-z0-9_]+\.cpython-312-x86_64-linux-gnu\.so|[a-z]+\.abi3\.so")
+SYSTEM_LINUX = {                                        # taken from the Ubuntu system that builds the package
+    "libX11.so.6", "libXau.so.6", "libXdmcp.so.6", "libXext.so.6", "libXft.so.2", "libXrender.so.1", "libXss.so.1",
+    "libbrotlicommon.so.1", "libbrotlidec.so.1", "libbsd.so.0", "libbz2.so.1.0", "libcrypto.so.3", "libexpat.so.1",
+    "libffi.so.8", "libfontconfig.so.1", "libfreetype.so.6", "libgcc_s.so.1", "liblzma.so.5", "libmd.so.0",
+    "libpng16.so.16", "libssl.so.3", "libstdc++.so.6", "libtcl8.6.so", "libtk8.6.so", "libuuid.so.1", "libz.so.1"}
+KNOWN_FONTS = {"DejaVuSansMono.ttf"}
+
+
+def native_files(app: Path) -> tuple[list[Path], list[Path]]:
+    """(native files outside the Python packages' own folders, all font files)"""
+    files = [f for f in (app / "_internal").rglob("*") if f.is_file() and not f.is_symlink()]
+    native = [f for f in files if re.search(r"\.(dll|pyd|so(\.[0-9.]+)?)$", f.name, re.I)
+              and f.relative_to(app / "_internal").parts[0] not in PACKAGE_DIRS]
+    return native, [f for f in files if f.suffix.lower() in (".ttf", ".otf", ".pfb", ".woff", ".woff2")]
+
+
+def check_bundled(app: Path) -> None:
+    native, fonts = native_files(app)
+    known = (lambda n: KNOWN_WINDOWS.fullmatch(n)) if WINDOWS else (lambda n: n in SYSTEM_LINUX or KNOWN_LINUX.fullmatch(n))
+    unknown = sorted({f.name for f in native if not known(f.name)} | {f.name for f in fonts if f.name not in KNOWN_FONTS})
+    folders = {p.name for p in (app / "_internal").iterdir() if p.is_dir()}
+    unknown += sorted(folders - PACKAGE_DIRS - {"barcode", "_tcl_data", "_tk_data", "tcl8", "lib-dynload"})
+    if unknown:
+        sys.exit("not in THIRD-PARTY-NOTICES.txt: " + ", ".join(unknown)
+                 + "\nCheck the licence, add the notice and the licence text, then add the name in packaging/build.py")
+    print(f"bundled parts: {len(native)} native files and {len(fonts)} fonts, all known", flush=True)
+
+
+def collect_system_licenses(app: Path) -> None:
+    """Linux: the licence text of every system library in the package, from the distribution's own
+    package it came from, and where that package's source is."""
+    lic = app / "licenses" / "system-libraries"
+    lic.mkdir()
+    rows = []
+    for f in sorted(native_files(app)[0]):
+        if f.name not in SYSTEM_LINUX:
+            continue
+        r = subprocess.run(["dpkg-query", "-S", f"*/{f.name}"], capture_output=True, text=True)
+        owners = {line.split(":")[0] for line in r.stdout.splitlines() if line.endswith("/" + f.name)}
+        if len(owners) != 1:
+            sys.exit(f"{f.name}: cannot tell which system package it comes from ({sorted(owners)}); build on Ubuntu or Debian")
+        pkg = owners.pop()
+        text = Path("/usr/share/doc") / pkg / "copyright"
+        if not text.is_file():
+            sys.exit(f"{f.name}: no licence text in {text}")
+        shutil.copy(text, lic / f"{pkg}.txt")
+        src, ver = subprocess.run(["dpkg-query", "-W", "-f=${source:Package} ${source:Version}\n", pkg], check=True,
+                                  capture_output=True, text=True).stdout.splitlines()[0].split()
+        rows.append(f"{f.name:<24}{pkg:<18}https://launchpad.net/ubuntu/+source/{src}/{ver}")
+    common = Path("/usr/share/common-licenses")             # the full texts those files refer to
+    for name in ("GPL-2", "GPL-3", "LGPL-2.1", "Apache-2.0"):
+        shutil.copy(common / name, lic / f"{name}.txt")
+    (lic / "SOURCES.txt").write_text(
+        "System libraries in this package, unmodified, as built by Ubuntu.\n"
+        "Library, Ubuntu package (its licence text is <package>.txt here), source code:\n\n"
+        + "\n".join(rows) + "\n", encoding="utf-8")
+    print(f"system libraries: licence texts and sources of {len(rows)} files", flush=True)
 
 
 def package_readme(v: str, cp: configparser.ConfigParser) -> str:
@@ -230,6 +301,7 @@ def main() -> int:
         shutil.copy2(ROOT / f, app / f)
     shutil.copy2(PKG / "assets" / "vcode2bar.png", app / "vcode2bar.png")
     (app / "README.txt").write_text(package_readme(v, project()), encoding="utf-8")
+    check_bundled(app)
     collect_licenses(app)
     smoke_test(app, v, a.selftest)
 

@@ -25,6 +25,12 @@ python-barcode 0.16.1 (Code 128 encoding and rendering)
     Licence: MIT.
     https://github.com/WhyNotHugo/python-barcode             licenses/python-barcode/
 
+DejaVu Sans Mono 2.30 (the font for the digits under the bars, included in python-barcode)
+    Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is a trademark of
+    Bitstream, Inc. DejaVu changes are in public domain.
+    Licence: Bitstream Vera Fonts licence.
+    https://dejavu-fonts.github.io/                          licenses/dejavu-license.txt
+
 Pillow 13.0.0 (images)
     Licence: MIT-CMU (HPND). Pillow's packages include libjpeg-turbo, libpng, zlib, libtiff,
     FreeType, Little CMS, libwebp, OpenJPEG, HarfBuzz and other libraries; their licences are
@@ -51,6 +57,23 @@ PyInstaller 6.22.3 (packaging; its bootloader is part of the program files)
     distributing the packaged program under its own licence.
     https://pyinstaller.org/                                 licenses/pyinstaller/
 
+System libraries from Ubuntu 22.04 - LINUX PACKAGES ONLY
+    Included unmodified, so that the program also starts on systems that lack them:
+    - X11 client libraries: libX11, libXau, libXdmcp, libXext, libXft, libXrender, libXss
+      (MIT/X11 licences)
+    - Fontconfig (MIT-style), FreeType (FreeType Licence), libpng (libpng licence),
+      Brotli (MIT), Expat (MIT), libffi (MIT), zlib (zlib licence), bzip2 (BSD-style),
+      liblzma (public domain), libuuid (BSD-3-Clause), libbsd and libmd (BSD and ISC style)
+    - OpenSSL 3: libssl, libcrypto (Apache-2.0)
+    - GCC runtime libraries: libstdc++, libgcc_s (GPL-3.0-or-later with the GCC Runtime
+      Library Exception 3.1, which allows using them in a program under any licence)
+    Each library's licence text, and the address of its exact source code, are in the folder:
+                                                             licenses/system-libraries/
+
+Microsoft C and C++ runtime - WINDOWS PACKAGES ONLY
+    ucrtbase.dll, api-ms-win-*.dll, vcruntime140.dll, vcruntime140_1.dll and msvcp140-<hash>.dll,
+    included unmodified. Redistributable under the Microsoft Visual Studio licence terms.
+
 Inno Setup (the engine of the Windows installer, setup.exe) - WINDOWS INSTALLER ONLY
     Copyright (C) 1997-2026 Jordan Russell. Portions Copyright (C) 2000-2026 Martijn Laan.
     Licence: Inno Setup License.
@@ -64,9 +87,11 @@ you from their own distributions (pip, your package manager) under the same lice
 ------------------------------------------------------------------------------------------------
 
 zxing-wasm 3.1.9 (barcode and QR code reading in the browser; ZXing-C++ compiled to WebAssembly)
-    Licence: MIT (zxing-wasm); ZXing-C++ under Apache-2.0.
+    Licence: MIT (zxing-wasm); ZXing-C++ under Apache-2.0. For creating codes it includes the
+    backend of Zint (libzint), licence BSD-3-Clause, Copyright (C) 2008-2025 Robin Stuart.
     https://github.com/Sec-ant/zxing-wasm                    web/vendor/zxing-wasm/LICENSE
     https://github.com/zxing-cpp/zxing-cpp                   web/vendor/zxing-wasm/LICENSE.zxing-cpp
+    https://github.com/zint/zint                             web/vendor/zxing-wasm/LICENSE.zint
 
 PDF.js 6.5.438 (reading invoice PDFs in the browser)
     Licence: Apache-2.0.
