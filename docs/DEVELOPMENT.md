@@ -164,15 +164,12 @@ Optional extras: `pip install ".[read]"` also installs zxing-cpp and pypdfium2.
 
 ## Releasing a new version (archive policy)
 
-This repository holds only the latest version. Nothing is deleted: before a release replaces the
-current version, that version is archived in the
-[vibe repository's vcode2bar archive](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive),
-in the same layout as the earlier archives there.
+The source of every released version stays in this repository under its git tag
+(`vcode2bar-v<version>`). Never move or delete a tag. No other copy is needed.
 
-1. Archive the current version from its tag:
-   `git archive --format=zip --prefix=vcode2bar/ -o vcode2bar-<OLD>.zip vcode2bar-v<OLD>`.
-   Then add it to vibe as `vcode2bar/archive/v<OLD>/vcode2bar-<OLD>.zip`, with a row in that
-   folder's `README.md`.
+**Don't use the vibe repository.** It's closed: never push, tag or release anything there.
+
+1. Check that the current version has its tag here.
 2. Make the change and bump `__version__` in `vcode2bar.py`.
 3. Add a section to [`CHANGELOG.md`](../CHANGELOG.md).
 4. Run `python vcode2bar.py --selftest 3`, regenerate the web data (`python web/tools/gen_fixtures.py`:
@@ -182,8 +179,7 @@ in the same layout as the earlier archives there.
    `git tag -a vcode2bar-v<NEW> -m "vcode2bar <NEW>"`. The tag starts the **release** workflow, which
    builds, tests and publishes the Windows and Linux packages (see
    [packaging/README.md](../packaging/README.md)).
-6. Use `git mv` for renames, never a delete. A file that leaves the project is kept in the vibe
-   archive first.
+6. Use `git mv` for renames. A file that leaves the project stays in the git history.
 
 **Project details and licensing:** the product name, owner, contact and licence details live only in
 [`project.ini`](../project.ini). The program (`project_info()`, `about_lines()`), the web page, the

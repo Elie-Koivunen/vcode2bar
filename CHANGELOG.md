@@ -1,9 +1,7 @@
 # Changelog – vcode2bar
 
 Versions follow [semantic versioning](https://semver.org/) and are tagged `vcode2bar-v<version>` in git.
-This repository holds the latest version. Earlier versions (1.2.0–1.4.0), their changelog and the
-complete earlier history are kept in the
-[vibe repository's vcode2bar archive](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive).
+Versions before 1.4.0 are no longer published.
 
 ## 1.6.0 – 2026-12-14
 

@@ -28,7 +28,6 @@ of invoices. No data leaves your machine. There are two editions:
 | [**Command-line reference**](docs/CLI.md) | Every switch, recipes, the batch CSV format, JSON/CSV fields, exit codes |
 | [**Developer guide**](docs/DEVELOPMENT.md) | Code map, data flow, spec → code, the test suite, translations, CI, packaging, release/archive policy |
 | [**Changelog**](CHANGELOG.md) | What's new in this version |
-| [**Earlier versions**](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive) | 1.2.0–1.3.2 and the earlier history, kept in the vibe repository |
 
 ## Features
 
@@ -229,9 +228,8 @@ vcode2bar/
 
 The current version is **1.6.0** (tag `vcode2bar-v1.6.0`), shared by the Python and web editions
 and the packages.
-This repository holds the latest version only. Earlier versions are kept unchanged in the
-[vibe repository's vcode2bar archive](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive):
-releases 1.2.0–1.3.2, their tags, and the complete earlier history.
+The source of each released version stays under its git tag, from 1.4.0 on. Earlier versions are no
+longer published.
 
 ## License
 

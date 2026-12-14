@@ -67,7 +67,7 @@ the whole built-in test suite. On Linux it also installs and uninstalls the setu
 
 ## Releasing
 
-1. Archive the outgoing version in the vibe repository (`vcode2bar/archive/v<old>/`, see
+1. Check that the outgoing version has its git tag here. Don't use the vibe repository (see
    [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md#releasing-a-new-version-archive-policy)).
 2. Bump `__version__` in `vcode2bar.py`, add the CHANGELOG section (it becomes the release notes),
    regenerate the web data (`python web/tools/gen_fixtures.py`), run the tests.
