@@ -84,6 +84,7 @@ def collect_licenses(app: Path) -> None:
     # software built into Python's own files, which check_bundled can't see
     shutil.copy2(PKG / "licenses" / "python-bundled-software.rst", lic / "python" / "bundled-software.rst")
     shutil.copy2(PKG / "licenses" / "hacl-license.txt", lic / "python" / "hacl-LICENSE.txt")
+    shutil.copy2(PKG / "licenses" / "expat-license.txt", lic / "python" / "expat-COPYING.txt")
     (lic / "tcl-tk").mkdir()
     shutil.copy2(PKG / "licenses" / "tcl-tk-license.terms", lic / "tcl-tk" / "license.terms")
     for dist, folder in (("python-barcode", "python-barcode"), ("pillow", "pillow"), ("zxing-cpp", "zxing-cpp"),
