@@ -173,6 +173,9 @@ jobs:
           cd ..
           awk -v v="$version" '$0 ~ "^## " v " " {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
           printf '\n---\nDownloads: Windows and Linux installers and portable packages, SHA256SUMS.txt.\n' >> notes.md
+          gcc=$(tar xzOf assets/*-linux-x64-portable.tar.gz --wildcards '*/licenses/system-libraries/SOURCES.txt' | awk '$1 == "libstdc++.so.6" {print $3}')
+          case "$gcc" in https://launchpad.net/ubuntu/+source/gcc-*) ;; *) echo "no source address for libstdc++"; exit 1;; esac
+          printf '\nThe Linux packages include unmodified Ubuntu 22.04 libraries, among them libstdc++ and libgcc_s (GPL-3.0 with the GCC Runtime Library Exception). Their exact source addresses are in `licenses/system-libraries/SOURCES.txt`; GCC: <%s>\n' "$gcc" >> notes.md
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Create the GitHub release
         env:

@@ -22,7 +22,7 @@ packaging/
 ├── requirements.txt         exact versions of the bundled libraries and of PyInstaller
 ├── windows/vcode2bar.iss    the Windows installer
 ├── linux/setup-header.sh    the Linux installer script (the program is appended as a payload)
-├── licenses/                licence texts that no Python package ships (Tcl/Tk, Zint, DejaVu, Inno Setup)
+├── licenses/                licence texts that no Python package ships (software inside Python, Tcl/Tk, Zint, DejaVu, Inno Setup)
 ├── assets/                  vcode2bar.ico / vcode2bar.png (made by make_icon.py)
 └── make_icon.py
 ```

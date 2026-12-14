@@ -14,7 +14,9 @@ this file. The web version shows this file under Help.
 
 Python 3.12 (the runtime)
     Licence: PSF License Agreement (PSF-2.0); Python's bundled libraries (OpenSSL, libffi,
-    zlib, bzip2, xz, expat, mpdecimal and others) under their own permissive licences.
+    zlib, bzip2, xz, Expat and others) under their own permissive licences, among them
+    libmpdec (BSD-2-Clause, Copyright (c) Stefan Krah) for decimal numbers and HACL* (MIT,
+    Copyright (c) INRIA, CMU and Microsoft Corporation) for hash functions.
     https://www.python.org/                                  licenses/python/
 
 Tcl/Tk 8.6 (the window toolkit, via tkinter)
@@ -72,7 +74,8 @@ System libraries from Ubuntu 22.04 - LINUX PACKAGES ONLY
 
 Microsoft C and C++ runtime - WINDOWS PACKAGES ONLY
     ucrtbase.dll, api-ms-win-*.dll, vcruntime140.dll, vcruntime140_1.dll and msvcp140-<hash>.dll,
-    included unmodified. Redistributable under the Microsoft Visual Studio licence terms.
+    included unmodified. Redistributable under the licence terms of Microsoft Visual Studio and
+    the Windows SDK.
 
 Inno Setup (the engine of the Windows installer, setup.exe) - WINDOWS INSTALLER ONLY
     Copyright (C) 1997-2026 Jordan Russell. Portions Copyright (C) 2000-2026 Martijn Laan.
@@ -118,6 +121,8 @@ vcode2bar is an independent project. It is not affiliated with, sponsored or end
 Finance Finland (Finanssiala ry), the European Payments Council or any bank, nor by VST Enterprises Ltd (owner of the VCode
 trademark) or Karamba Security Ltd (owner of the VCODE trademark); the name vcode2bar is not
 derived from their products.
+
+QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 
 Names of other companies and products are used only to describe compatibility and are the
 trademarks of their respective owners, including: Windows and Excel (the Microsoft group of

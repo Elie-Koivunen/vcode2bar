@@ -81,6 +81,9 @@ def collect_licenses(app: Path) -> None:
             break
     else:
         sys.exit("Python's LICENSE.txt not found - cannot ship without it")
+    # software built into Python's own files, which check_bundled can't see
+    shutil.copy2(PKG / "licenses" / "python-bundled-software.rst", lic / "python" / "bundled-software.rst")
+    shutil.copy2(PKG / "licenses" / "hacl-license.txt", lic / "python" / "hacl-LICENSE.txt")
     (lic / "tcl-tk").mkdir()
     shutil.copy2(PKG / "licenses" / "tcl-tk-license.terms", lic / "tcl-tk" / "license.terms")
     for dist, folder in (("python-barcode", "python-barcode"), ("pillow", "pillow"), ("zxing-cpp", "zxing-cpp"),
@@ -100,6 +103,10 @@ def collect_licenses(app: Path) -> None:
         shutil.copy2(PKG / "licenses" / "inno-setup-license.txt", lic / "inno-setup-license.txt")
     else:
         collect_system_licenses(app)
+    texts = "".join(f.read_text(encoding="utf-8", errors="replace") for f in lic.rglob("*") if f.is_file())
+    for who in ("Stefan Krah", "HACL", "Expat maintainers", "Bitstream", "Robin Stuart"):
+        if who not in texts:
+            sys.exit(f"licence text missing from the package: {who}")
 
 
 # Every native file in a package must be known here and named in THIRD-PARTY-NOTICES.txt. A build with
