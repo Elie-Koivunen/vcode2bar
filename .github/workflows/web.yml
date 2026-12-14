@@ -19,15 +19,12 @@ jobs:
     name: browser tests (Chrome, headless)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Python packages (the fixture generator uses the Python version)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libzbar0t64
-          python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt
       - name: Shared data matches vcode2bar.py
         # strings, Code 128 table and test vectors are generated from the Python version;
         # this fails if someone changed one side without regenerating
@@ -65,7 +62,7 @@ jobs:
       group: pages
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build the site (web/ without the developer tools; root forwards to web/)
         run: |
           mkdir -p _site/web

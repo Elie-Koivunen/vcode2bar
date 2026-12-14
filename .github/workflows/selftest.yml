@@ -23,21 +23,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-24.04, ubuntu-22.04]
-        python: ["3.9", "3.12"]
+        python: ["3.11", "3.13"]
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5         # Node 24 (checkout@v4 / setup-python@v5 used the deprecated Node 20)
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          # zbar is libzbar0t64 on Ubuntu 24.04 and libzbar0 on 22.04
-          sudo apt-get install -y xvfb libzbar0t64 || sudo apt-get install -y xvfb libzbar0
+          sudo apt-get install -y xvfb
       - name: Python packages
         run: python -m pip install -r requirements.txt
       - name: Components

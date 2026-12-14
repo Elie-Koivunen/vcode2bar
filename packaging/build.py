@@ -57,16 +57,6 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def pinned() -> dict[str, str]:
-    """file name -> sha256 from third-party-sources.txt"""
-    out = {}
-    for line in (PKG / "third-party-sources.txt").read_text(encoding="utf-8").splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and not line.startswith("#"):
-            out[parts[1]] = parts[0]
-    return out
-
-
 def run(cmd, **kw) -> subprocess.CompletedProcess:
     print("  $", " ".join(str(c) for c in cmd), flush=True)
     return subprocess.run([str(c) for c in cmd], check=True, **kw)
@@ -93,7 +83,7 @@ def collect_licenses(app: Path) -> None:
         sys.exit("Python's LICENSE.txt not found - cannot ship without it")
     (lic / "tcl-tk").mkdir()
     shutil.copy2(PKG / "licenses" / "tcl-tk-license.terms", lic / "tcl-tk" / "license.terms")
-    for dist, folder in (("python-barcode", "python-barcode"), ("pillow", "pillow"), ("pyzbar", "pyzbar"),
+    for dist, folder in (("python-barcode", "python-barcode"), ("pillow", "pillow"), ("zxing-cpp", "zxing-cpp"),
                          ("pypdfium2", "pypdfium2"), ("pyinstaller", "pyinstaller")):
         files = dist_license_files(dist)
         if not files:
@@ -104,22 +94,18 @@ def collect_licenses(app: Path) -> None:
             dst = lic / folder / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+    shutil.copy2(PKG / "licenses" / "zint-license.txt", lic / "zxing-cpp" / "zint-LICENSE.txt")
     if WINDOWS:
-        shutil.copy2(PKG / "licenses" / "lgpl-2.1.txt", lic / "lgpl-2.1.txt")
         shutil.copy2(PKG / "licenses" / "inno-setup-license.txt", lic / "inno-setup-license.txt")
 
 
 def package_readme(v: str, cp: configparser.ConfigParser) -> str:
     p = cp["project"]
     lic = cp["license"]
-    prereq = ("Windows: everything is included. Reading barcodes from images and PDFs needs the Microsoft\n"
-              "Visual C++ 2013 runtime (x64); the installer offers it, for the portable version get\n"
-              "vcredist_x64.exe from microsoft.com if 'vcode2bar-cli --deps' reports zbar as missing.\n"
+    prereq = ("Everything is included, the barcode reader too: nothing else needs to be installed.\n"
               if WINDOWS else
-              "Linux: reading barcodes from images and PDFs needs the ZBar library from your distribution:\n"
-              "  Debian/Ubuntu: sudo apt install libzbar0t64   (Ubuntu 22.04 / Debian 12: libzbar0)\n"
-              "  Fedora: sudo dnf install zbar-libs   openSUSE: sudo zypper install libzbar0   Arch: sudo pacman -S zbar\n"
-              "The setup script (…-setup.sh) checks this and offers to install it.\n")
+              "Everything is included, the barcode reader too: nothing else needs to be installed.\n"
+              "The window needs a desktop (X11 or Wayland); the command line works without one.\n")
     start = ("Start vcode2bar.exe (window) or vcode2bar-cli.exe (command line, e.g. 'vcode2bar-cli --help')."
              if WINDOWS else "Start ./vcode2bar (without arguments it opens the window; './vcode2bar --help' for the command line).")
     return (f"{p.get('name')} {v} - {p.get('description')}\n\n"
@@ -145,32 +131,23 @@ def smoke_test(app: Path, v: str, full_selftest: bool) -> None:
     assert out("--version").strip() == f"vcode2bar {v}"
     about = out("--about", "--lang", "en")
     assert project()["license"]["name"] in about and project()["project"]["contact"] in about, about
-    assert "zbar" in out("--licenses").lower()
+    assert "zxing-cpp" in out("--licenses").lower()
     deps = out("--deps")
     print(deps)
-    for name in ("python-barcode", "Pillow", "pyzbar", "pypdfium2"):
+    for name in ("python-barcode", "Pillow", "zxing-cpp", "pypdfium2"):
         assert any(line.startswith("OK") and name in line for line in deps.splitlines()), (name, deps)
     assert "4 883,15" in out("--decode", SAMPLE, "--lang", "en")
     with tempfile.TemporaryDirectory() as t:
-        out(SAMPLE, "-o", str(Path(t) / "x"), "--format", "all", "--verify")      # render + zbar read-back
-        assert all((Path(t) / f"x.{e}").exists() for e in ("png", "svg", "pdf"))
-        found = out("--read", str(Path(t) / "x.pdf"), "--json")                    # PDFium + zbar
+        out(SAMPLE, "-o", str(Path(t) / "x"), "--format", "all", "--verify",       # render + read-back,
+            "--qr", "Testi Oy")                                                    # EPC QR code too
+        assert all((Path(t) / f).exists() for f in ("x.png", "x.svg", "x.pdf", "x_qr.png", "x_qr.svg"))
+        found = out("--read", str(Path(t) / "x.pdf"), "--json")                    # PDFium + ZXing-C++
+        assert SAMPLE in found, found
+        found = out("--read", str(Path(t) / "x_qr.png"), "--json")                 # EPC QR code
         assert SAMPLE in found, found
     if full_selftest:
         print(out("--selftest", "1"))
     print("smoke tests passed", flush=True)
-
-
-def check_bundled_dlls(app: Path) -> None:
-    """The Windows ZBar/libiconv DLLs must be exactly the ones whose sources we publish."""
-    pins = pinned()
-    for name in ("libzbar-64.dll", "libiconv.dll"):
-        hits = list(app.rglob(name))
-        if len(hits) != 1:
-            sys.exit(f"expected exactly one {name} in the build, found {len(hits)}")
-        if sha256(hits[0]) != pins[name]:
-            sys.exit(f"{name} differs from the pinned file: update third-party-sources.txt and the sources")
-        print(f"  {name}: matches the pinned checksum")
 
 
 # ---------------------------------------------------------------- packages
@@ -254,8 +231,6 @@ def main() -> int:
     shutil.copy2(PKG / "assets" / "vcode2bar.png", app / "vcode2bar.png")
     (app / "README.txt").write_text(package_readme(v, project()), encoding="utf-8")
     collect_licenses(app)
-    if WINDOWS:
-        check_bundled_dlls(app)
     smoke_test(app, v, a.selftest)
 
     made = [portable(app, out, v)]

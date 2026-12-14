@@ -23,7 +23,7 @@ Usage:
     python vcode2bar.py --selftest [RUNS]                # built-in test suite
 
 Requires: pip install python-barcode pillow
-Optional: pyzbar (+ zbar library) for reading images / read-back check, pypdfium2 for PDFs.
+Optional: zxing-cpp for reading images / read-back check, pypdfium2 for PDFs.
 GUI uses tkinter (bundled on Windows/macOS; Debian/Ubuntu: apt install python3-tk).
 Project, contact and licence details: project.ini (shown by Help > About and --about).
 Licence: LGPL-3.0-only (LICENSE, with the GPL 3.0 text in LICENSE.GPL). Third-party components: THIRD-PARTY-NOTICES.txt (--licenses).
@@ -65,10 +65,25 @@ try:  # GUI is optional - the CLI works without tkinter
 except Exception:  # noqa: BLE001
     tk = filedialog = messagebox = ttk = ImageTk = None
 
-try:
-    from pyzbar.pyzbar import decode as _zbar_decode
-except Exception:  # noqa: BLE001  pyzbar or libzbar missing
-    _zbar_decode = None
+try:  # barcode reading (photos, scans, PDFs, the read-back check): ZXing-C++
+    import zxingcpp as _zxing
+except Exception:  # noqa: BLE001  zxing-cpp missing or broken
+    _zxing = None
+
+
+def _zxing_decode(img) -> list[tuple[str, str]]:
+    """Every Code 128 and QR code in a PIL image, as (format, text) with format "CODE128" or "QRCODE".
+    ZXing-C++ already tries rotated, inverted and downscaled versions of the image itself."""
+    fmts = (_zxing.BarcodeFormat.Code128, _zxing.BarcodeFormat.QRCode)
+    out = []
+    for b in _zxing.read_barcodes(img, formats=fmts, text_mode=_zxing.TextMode.Plain):
+        if b.valid:
+            out.append(("QRCODE" if b.format == _zxing.BarcodeFormat.QRCode else "CODE128", b.text))
+    return out
+
+
+# None when barcode reading is unavailable; replaced by a stub in the self-test
+_barcode_decode = _zxing_decode if _zxing is not None else None
 
 
 # =====================================================================================
@@ -326,6 +341,135 @@ def extract_code(text: str) -> str | None:
     return next((vb.raw for vb in iter_codes(text)), None)
 
 
+# ---------------------------------------------------------------- EPC payment QR code
+# EPC069-12 "Quick Response Code: guidelines to enable data capture for the initiation of a SEPA
+# credit transfer", as profiled for Finnish bill forms by Finanssiala ("QR-koodin käyttö
+# tilisiirtolomakkeella"): the reference (RF or Finnish) goes in the structured-reference line and
+# the due date as "ReqdExctnDt/YYYY-MM-DD" at the start of the beneficiary-to-originator line.
+EPC_MAX_BYTES = 331
+EPC_MODULE_PX = 12                     # 12 px at 600 dpi = 0.51 mm (the Finnish guide: at least 0.5 mm)
+EPC_QUIET_MODULES = 4
+BIC_RE = re.compile(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?")
+
+
+def parse_epc(text: str) -> VirtualBarcode:
+    """EPC payment QR payload ("BCD" ...) -> VirtualBarcode. Raises VirtualBarcodeError when it is
+    not an EPC payload or when the payment can't be a bank barcode (foreign account, no reference,
+    amount over 999 999,99 €)."""
+    lines = re.split(r"\r?\n", str(text or ""))
+    if lines[0] != "BCD":
+        raise VirtualBarcodeError("not an EPC payment QR code")
+    lines += [""] * (12 - len(lines))
+    version, charset, ident, bic, name, iban, amount, _purpose, sref, uref, info = lines[1:12]
+    if version not in ("001", "002") or ident != "SCT" or charset not in "12345678" or len(charset) != 1:
+        raise VirtualBarcodeError("EPC QR code: unsupported version or header")
+    if not name.strip():
+        raise VirtualBarcodeError("EPC QR code: the recipient's name is missing")
+    if version == "001" and not bic:
+        raise VirtualBarcodeError("EPC QR code: version 001 needs a BIC")
+    iban = re.sub(r"\s", "", iban).upper()
+    if not iban.startswith("FI"):
+        raise VirtualBarcodeError(f"EPC QR code: account {iban[:2] or '?'}... is not Finnish, "
+                                  "so there is no bank barcode for it")
+    amt = ""
+    if amount:
+        m = re.fullmatch(r"EUR(\d{1,9}(?:\.\d{1,2})?)", amount)
+        if not m:
+            raise VirtualBarcodeError(f"EPC QR code: invalid amount {amount!r}")
+        amt = m.group(1)
+        if Decimal(amt) > MAX_AMOUNT:
+            raise VirtualBarcodeError(f"EPC QR code: amount {amt} EUR exceeds the bank barcode maximum 999999.99")
+    if not sref:
+        raise VirtualBarcodeError("EPC QR code: no reference number (a bank barcode needs one)"
+                                  + (" - it has a free-text message instead" if uref else ""))
+    due = None
+    m = re.match(r"ReqdExctnDt/(\d{4}-\d{2}-\d{2})", info)
+    if m:
+        due = m.group(1)
+    try:
+        return parse(build_code(iban, amt, sref, due))
+    except FieldError as e:
+        raise VirtualBarcodeError(f"EPC QR code: {e}") from e
+
+
+def epc_payload(vb: VirtualBarcode, name: str, bic: str = "") -> str:
+    """The EPC payment QR payload for a virtual barcode. NAME is the recipient (1-70 characters, the
+    bank barcode doesn't carry it). With a BIC the payload is version 001, which the Finnish guide
+    describes; without one, version 002, where the BIC is optional within the EEA."""
+    name = " ".join(str(name or "").split())
+    if not name:
+        raise FieldError("name", "The recipient's name is required for an EPC QR code")
+    if len(name) > 70:
+        raise FieldError("name", "The recipient's name can be at most 70 characters")
+    bic = re.sub(r"\s", "", str(bic or "")).upper()
+    if bic and not BIC_RE.fullmatch(bic):
+        raise FieldError("bic", f"Invalid BIC: {bic} (8 or 11 letters/digits, e.g. OKOYFIHH)")
+    if not vb.reference.isalnum():
+        raise FieldError("reference", "The RF reference contains letters and isn't in the bank barcode")
+    lines = ["BCD", "001" if bic else "002", "1", "SCT", bic, name, vb.iban,
+             f"EUR{vb.amount:.2f}" if vb.amount else "", "", vb.reference, "",
+             f"ReqdExctnDt/{vb.due_date.isoformat()}" if vb.due_date else ""]
+    while lines[-1] == "":
+        lines.pop()
+    payload = "\n".join(lines)
+    if len(payload.encode("utf-8")) > EPC_MAX_BYTES:
+        raise FieldError("name", "EPC QR code payload is over 331 bytes")
+    return payload
+
+
+def _epc_matrix(payload: str) -> list[list[bool]]:
+    """QR modules (True = dark), error correction level M as EPC069-12 requires, without quiet zone."""
+    if _zxing is None:
+        raise VirtualBarcodeError("Creating QR codes needs zxing-cpp: pip install zxing-cpp")
+    bc = _zxing.create_barcode(payload, _zxing.BarcodeFormat.QRCode, ec_level="M")
+    mv = memoryview(_zxing.write_barcode_to_image(bc, scale=1, add_quiet_zones=False))
+    h, w = mv.shape
+    raw = bytes(mv)
+    return [[raw[y * w + x] < 128 for x in range(w)] for y in range(h)]
+
+
+def render_epc_image(payload: str) -> Image.Image:
+    """EPC QR code as a 600 dpi image, modules of 0.51 mm, quiet zone included."""
+    mat = _epc_matrix(payload)
+    n, q, px = len(mat), EPC_QUIET_MODULES, EPC_MODULE_PX
+    img = Image.new("L", (n + 2 * q, n + 2 * q), 255)
+    img.putdata([0 if (q <= y < n + q and q <= x < n + q and mat[y - q][x - q]) else 255
+                 for y in range(n + 2 * q) for x in range(n + 2 * q)])
+    img = img.resize((img.width * px, img.height * px), Image.NEAREST)
+    img.info["dpi"] = (600, 600)
+    return img
+
+
+def render_epc(payload: str, out_stem: str | Path, formats=("png", "svg")) -> list[Path]:
+    """Write the EPC QR code as <stem>.png (600 dpi) and/or <stem>.svg (true size in mm)."""
+    written = []
+    for fmt in formats:
+        path = Path(f"{out_stem}.{fmt}")
+        if fmt == "png":
+            render_epc_image(payload).save(path, dpi=(600, 600))
+        else:
+            mat = _epc_matrix(payload)
+            n, q = len(mat), EPC_QUIET_MODULES
+            size = n + 2 * q
+            mod_mm = EPC_MODULE_PX / 600 * 25.4
+            rects = "".join(f'<rect x="{x + q}" y="{y + q}" width="1" height="1"/>'
+                            for y in range(n) for x in range(n) if mat[y][x])
+            path.write_text(
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{size * mod_mm:.2f}mm" '
+                f'height="{size * mod_mm:.2f}mm" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">'
+                f'<rect width="{size}" height="{size}" fill="#fff"/><g fill="#000">{rects}</g></svg>\n',
+                encoding="utf-8")
+        written.append(path)
+    return written
+
+
+def verify_epc_png(png: Path, payload: str) -> bool:
+    """Read the written QR code back and compare it with the payload."""
+    with Image.open(png) as im:
+        res = _decoder()(im.convert("L"))
+    return res == [("QRCODE", payload)]
+
+
 # ---------------------------------------------------------------- CSV export
 CSV_FIELDS = ["source", "code", "version", "reference_type", "iban", "amount_eur",
               "reference", "due_date", "days_overdue", "decoded_at"]
@@ -482,14 +626,10 @@ class ScanResult:
         return f"{self.source}: " + ", ".join(parts)
 
 
-def _zbar():
-    try:
-        from pyzbar.pyzbar import decode, ZBarSymbol
-        return decode, ZBarSymbol
-    except Exception as e:  # noqa: BLE001  (ImportError or missing libzbar)
-        raise VirtualBarcodeError(
-            "Barcode reading needs pyzbar + zbar: pip install pyzbar "
-            "(macOS: brew install zbar, Debian/Ubuntu: apt install libzbar0)") from e
+def _decoder():
+    if _barcode_decode is None:
+        raise VirtualBarcodeError("Barcode reading needs zxing-cpp: pip install zxing-cpp")
+    return _barcode_decode
 
 
 def _variants(img):
@@ -499,8 +639,10 @@ def _variants(img):
     yield g
     ac = ImageOps.autocontrast(g, cutoff=2)
     yield ac
+    # small images (screenshots, thumbnails): ZXing-C++ wants about 3 px per bar module
+    up = min(4, max(2, -(-2400 // max(g.size))))
     if max(g.size) < 1600:
-        yield ac.resize((g.width * 2, g.height * 2), Image.LANCZOS)
+        yield ac.resize((g.width * up, g.height * up), Image.LANCZOS)
     if max(g.size) > 4000:
         yield ac.resize((g.width // 2, g.height // 2), Image.LANCZOS)
     yield ac.filter(ImageFilter.SHARPEN)
@@ -508,7 +650,7 @@ def _variants(img):
         med_img = ImageOps.autocontrast(g.filter(ImageFilter.MedianFilter(k)), cutoff=2)
         yield med_img
         if max(g.size) < 1600:
-            yield med_img.resize((g.width * 2, g.height * 2), Image.LANCZOS)
+            yield med_img.resize((g.width * up, g.height * up), Image.LANCZOS)
     hist = ac.histogram(); total = sum(hist); acc = 0; med = 128
     for i, h in enumerate(hist):
         acc += h
@@ -522,20 +664,27 @@ def _variants(img):
 
 
 def read_image(img, source: str = "image") -> ScanResult:
-    """Decode every Code 128 in a PIL image; validate each as a virtual barcode."""
-    decode, ZBarSymbol = _zbar()
+    """Decode every Code 128 and QR code in a PIL image. A Code 128 must be a valid virtual barcode;
+    a QR code must be an EPC payment QR code (EPC069-12) that fits in a bank barcode."""
+    decode = _decoder()
     res = ScanResult(source)
-    seen = set()
+    seen, found = set(), set()
     for v in _variants(img):
-        for sym in decode(v, symbols=[ZBarSymbol.CODE128]):
-            data = sym.data.decode("ascii", "replace")
-            if data in seen:
+        for fmt, data in decode(v):
+            if (fmt, data) in seen:
                 continue
-            seen.add(data)
+            seen.add((fmt, data))
             try:
-                res.codes.append(parse(data))
+                vb = parse_epc(data) if fmt == "QRCODE" else parse(data)
             except VirtualBarcodeError as e:
-                res.rejected.append(f"{data[:60]} ({e})")
+                if fmt == "QRCODE" and not data.startswith("BCD"):
+                    continue                     # some other QR code (a web link etc.): not ours
+                shown = data.replace("\r", " ").replace("\n", " | ")
+                res.rejected.append(f"{shown[:60]} ({e})")
+                continue
+            if vb.raw not in found:              # the same payment as bank barcode and as QR code
+                found.add(vb.raw)
+                res.codes.append(vb)
         if res.codes:
             break
     if not res.codes and not res.rejected:
@@ -554,7 +703,12 @@ def read_file(path: str | Path) -> ScanResult:
                 import pypdfium2 as pdfium
             except ImportError:
                 res.error = "PDF support needs: pip install pypdfium2"; return res
-            pdf = pdfium.PdfDocument(str(path))
+            try:
+                pdf = pdfium.PdfDocument(str(path))
+            except FileNotFoundError:
+                raise
+            except (pdfium.PdfiumError, OSError) as e:
+                res.error = f"not a readable PDF: damaged or password-protected ({e})"; return res
             found: dict[str, VirtualBarcode] = {}
             try:
                 for i in range(len(pdf)):
@@ -579,7 +733,7 @@ def read_file(path: str | Path) -> ScanResult:
                         for vb in r.codes:
                             found.setdefault(vb.raw, vb)
                         res.rejected += r.rejected
-                    except VirtualBarcodeError as e:     # no zbar: text layer still works
+                    except VirtualBarcodeError as e:     # no barcode reader: text layer still works
                         if not found:
                             res.error = str(e)
             finally:
@@ -593,12 +747,20 @@ def read_file(path: str | Path) -> ScanResult:
         from PIL import Image, UnidentifiedImageError
         try:
             img = Image.open(path); img.load()
+        except FileNotFoundError:
+            raise
+        except Image.DecompressionBombError:
+            res.error = "image too large to read safely (over Pillow's pixel limit)"; return res
         except (UnidentifiedImageError, OSError) as e:
             res.error = f"not a readable image ({e.__class__.__name__})"; return res
         r = read_image(img, path.name)
         return r
     except VirtualBarcodeError as e:
         res.error = str(e); return res
+    except FileNotFoundError:
+        res.error = "file not found"; return res
+    except Exception as e:  # noqa: BLE001  one bad file must not stop a batch or lose other results
+        res.error = f"could not read the file ({type(e).__name__}: {e})"; return res
 
 
 def render(vb: VirtualBarcode, out_stem: str | Path, formats=("png", "svg"),
@@ -629,12 +791,12 @@ def code128c_checksum(digits: str) -> int:
 
 
 def verify_png(png: Path, expected: str) -> bool:
-    """Decode the PNG back with zbar and compare."""
+    """Decode the PNG back with ZXing-C++ and compare."""
     from PIL import Image
-    from pyzbar.pyzbar import decode
+    decode = _decoder()
     with Image.open(png) as im:          # closed at once - an open handle locks the file on Windows
-        res = decode(im)
-    return len(res) == 1 and res[0].type == "CODE128" and res[0].data.decode() == expected
+        res = decode(im.convert("L"))
+    return res == [("CODE128", expected)]
 
 
 
@@ -831,6 +993,14 @@ def wsl_clipboard():
     return ("files", files) if files else None
 
 
+def _dist_version(name: str) -> str:
+    try:
+        from importlib.metadata import version
+        return version(name)
+    except Exception:  # noqa: BLE001  (not installed as a distribution, e.g. a packaged build)
+        return ""
+
+
 def component_status() -> list[tuple[str, bool, str]]:
     """(component, available, detail/install hint) for the optional parts."""
     out = []
@@ -843,9 +1013,8 @@ def component_status() -> list[tuple[str, bool, str]]:
     out.append(("Pillow", True, PIL.__version__))
     out.append(("tkinter (GUI)", tk is not None,
                 "" if tk else "Debian/Ubuntu: apt install python3-tk"))
-    out.append(("pyzbar + zbar (read images, read-back check)", _zbar_decode is not None,
-                "" if _zbar_decode else "pip install pyzbar  (macOS: brew install zbar; "
-                                        "Ubuntu 24.04: apt install libzbar0t64, 22.04: libzbar0)"))
+    out.append(("zxing-cpp (read images, read-back check)", _zxing is not None,
+                _dist_version("zxing-cpp") if _zxing else "pip install zxing-cpp"))
     import importlib.util
     has_pdf = importlib.util.find_spec("pypdfium2") is not None
     out.append(("pypdfium2 (read PDF invoices)", has_pdf, "" if has_pdf else "pip install pypdfium2"))
@@ -893,10 +1062,13 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
         'save_png': 'Save PNG',
         'save_svg': 'Save SVG',
         'save_pdf': 'Save PDF (A4)',
+        'save_qr': 'Save EPC QR code…',
+        'qr_name': "Recipient's name (it isn't in the bank barcode):",
+        'payee': 'Recipient',
         'print_': 'Print…',
         'verify_ok': '✓ Read-back check: image decodes to the same code',
         'verify_fail': '✗ Read-back check FAILED – do not use this image',
-        'verify_na': 'Read-back check unavailable (pip install pyzbar)',
+        'verify_na': 'Read-back check unavailable (pip install zxing-cpp)',
         'saved': 'Saved: {p}',
         'save_err': 'Could not save',
         'nothing': 'Nothing to save yet.',
@@ -959,7 +1131,9 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
                       '2. The decoded fields and the barcode appear immediately. An amber due date means the '
                       'invoice is overdue or due today.\n'
                       '\n'
-                      '3. Save the barcode as PNG, SVG or a print-ready A4 PDF, or print it (File menu).\n'
+                      '3. Save the barcode as PNG, SVG or a print-ready A4 PDF, or print it (File menu). '
+                      "File → Save EPC QR code… makes the payment QR code that banking apps scan; it asks for "
+                      "the recipient's name, which the bank barcode doesn't carry.\n"
                       '\n'
                       '4. To read an existing barcode: File → Open image/PDF (photos, scans, screenshots, '
                       'invoice PDFs), or copy an image and use File → Paste image.\n'
@@ -1069,10 +1243,13 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
         'save_png': 'Tallenna PNG',
         'save_svg': 'Tallenna SVG',
         'save_pdf': 'Tallenna PDF (A4)',
+        'save_qr': 'Tallenna EPC-QR-koodi…',
+        'qr_name': 'Saajan nimi (sitä ei ole pankkiviivakoodissa):',
+        'payee': 'Saaja',
         'print_': 'Tulosta…',
         'verify_ok': '✓ Takaisinluku: kuva lukee samaksi koodiksi',
         'verify_fail': '✗ Takaisinluku EPÄONNISTUI – älä käytä kuvaa',
-        'verify_na': 'Takaisinluku ei käytettävissä (pip install pyzbar)',
+        'verify_na': 'Takaisinluku ei käytettävissä (pip install zxing-cpp)',
         'saved': 'Tallennettu: {p}',
         'save_err': 'Tallennus epäonnistui',
         'nothing': 'Ei vielä tallennettavaa.',
@@ -1136,7 +1313,8 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
                       'on myöhässä tai erääntyy tänään.\n'
                       '\n'
                       '3. Tallenna viivakoodi PNG-, SVG- tai tulostusvalmiina A4-PDF-tiedostona tai tulosta '
-                      'se (Tiedosto-valikko).\n'
+                      'se (Tiedosto-valikko). Tiedosto → Tallenna EPC-QR-koodi… tekee maksun QR-koodin, jonka '
+                      'pankkisovellukset lukevat. Se kysyy saajan nimen, jota pankkiviivakoodissa ei ole.\n'
                       '\n'
                       '4. Olemassa olevan viivakoodin lukeminen: Tiedosto → Avaa kuva/PDF (valokuvat, '
                       'skannaukset, kuvakaappaukset, lasku-PDF:t) tai kopioi kuva ja valitse Tiedosto → '
@@ -1248,10 +1426,13 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
         'save_png': 'Spara PNG',
         'save_svg': 'Spara SVG',
         'save_pdf': 'Spara PDF (A4)',
+        'save_qr': 'Spara EPC-QR-kod…',
+        'qr_name': 'Mottagarens namn (det finns inte i bankstreckkoden):',
+        'payee': 'Mottagare',
         'print_': 'Skriv ut…',
         'verify_ok': '✓ Kontrolläsning: bilden avkodas till samma kod',
         'verify_fail': '✗ Kontrolläsning MISSLYCKADES – använd inte bilden',
-        'verify_na': 'Kontrolläsning ej tillgänglig (pip install pyzbar)',
+        'verify_na': 'Kontrolläsning ej tillgänglig (pip install zxing-cpp)',
         'saved': 'Sparat: {p}',
         'save_err': 'Kunde inte spara',
         'nothing': 'Inget att spara ännu.',
@@ -1316,7 +1497,8 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
                       'betyder att fakturan är försenad eller förfaller i dag.\n'
                       '\n'
                       '3. Spara streckkoden som PNG, SVG eller utskriftsfärdig A4-PDF, eller skriv ut den '
-                      '(menyn Arkiv).\n'
+                      '(menyn Arkiv). Arkiv → Spara EPC-QR-kod… gör betalningens QR-kod som bankappar läser. '
+                      'Den frågar efter mottagarens namn, som inte finns i bankstreckkoden.\n'
                       '\n'
                       '4. Läsa en befintlig streckkod: Arkiv → Öppna bild/PDF (foton, skanningar, '
                       'skärmbilder, faktura-PDF:er), eller kopiera en bild och välj Arkiv → Klistra in '
@@ -1427,10 +1609,13 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
         'save_png': 'Lagre PNG',
         'save_svg': 'Lagre SVG',
         'save_pdf': 'Lagre PDF (A4)',
+        'save_qr': 'Lagre EPC-QR-kode…',
+        'qr_name': 'Mottakerens navn (det står ikke i bankstrekkoden):',
+        'payee': 'Mottaker',
         'print_': 'Skriv ut…',
         'verify_ok': '✓ Kontrollesing: bildet dekodes til samme kode',
         'verify_fail': '✗ Kontrollesing MISLYKTES – ikke bruk bildet',
-        'verify_na': 'Kontrollesing ikke tilgjengelig (pip install pyzbar)',
+        'verify_na': 'Kontrollesing ikke tilgjengelig (pip install zxing-cpp)',
         'saved': 'Lagret: {p}',
         'save_err': 'Kunne ikke lagre',
         'nothing': 'Ingenting å lagre ennå.',
@@ -1494,7 +1679,8 @@ T = {'en': {'title': 'vcode2bar – virtual barcode ↔ barcode',
                       'betyr at fakturaen er forfalt eller forfaller i dag.\n'
                       '\n'
                       '3. Lagre strekkoden som PNG, SVG eller utskriftsklar A4-PDF, eller skriv den ut '
-                      '(Fil-menyen).\n'
+                      '(Fil-menyen). Fil → Lagre EPC-QR-kode… lager betalingens QR-kode som bankapper leser. '
+                      'Den spør etter mottakerens navn, som ikke står i bankstrekkoden.\n'
                       '\n'
                       '4. Lese en eksisterende strekkode: Fil → Åpne bilde/PDF (bilder, skanninger, '
                       'skjermbilder, faktura-PDF-er), eller kopier et bilde og velg Fil → Lim inn bilde.\n'
@@ -1656,8 +1842,10 @@ def fmt_iban(iban: str) -> str:
     return " ".join(iban[i:i + 4] for i in range(0, len(iban), 4))
 
 
-def make_pdf_page(vb: VirtualBarcode, lang: str = "en") -> Image.Image:
-    """A4 @600dpi: payment details on top, spec-size barcode below (not directly under text)."""
+def make_pdf_page(vb: VirtualBarcode, lang: str = "en", epc_name: str | None = None,
+                  epc_bic: str = "") -> Image.Image:
+    """A4 @600dpi: payment details on top, spec-size barcode below (not directly under text).
+    With EPC_NAME (the recipient) also the EPC payment QR code, top right as on a bill form."""
     t, dpi = T[lang], 600
     mm = lambda x: int(round(x / 25.4 * dpi))  # noqa: E731
     page = Image.new("RGB", (mm(210), mm(297)), "white")
@@ -1669,7 +1857,12 @@ def make_pdf_page(vb: VirtualBarcode, lang: str = "en") -> Image.Image:
     tx = ascii_safe if ascii_only else (lambda x: x)
     y = mm(25)
     d.text((mm(25), y), tx(t["pdf_head"]), font=f_big, fill="black"); y += mm(12)
-    rows = [(t["account"], fmt_iban(vb.iban)), (t["amount"], fmt_amount(vb, lang)),
+    if epc_name:
+        qr = render_epc_image(epc_payload(vb, epc_name, epc_bic)).convert("RGB")
+        page.paste(qr, (mm(195) - qr.width, mm(15)))       # top right, its quiet zone included
+        y = max(y, mm(15) + qr.height + mm(3))             # a long name can't run under the code
+    rows = ([(t["payee"], " ".join(epc_name.split()))] if epc_name else []) + [
+            (t["account"], fmt_iban(vb.iban)), (t["amount"], fmt_amount(vb, lang)),
             (t["reference"], fmt_ref(vb) if vb.reference.isalnum() else t["rf_nonnum"]),
             (t["due"], vb.due_date.strftime("%d.%m.%Y") if vb.due_date else t["none"])]
     for k, v in rows:
@@ -2207,6 +2400,7 @@ class App(_Actions):
         add(m, t["save_png"], lambda: self.save("png"), "Ctrl+S", "img")
         add(m, t["save_svg"], lambda: self.save("svg"), "Ctrl+Shift+S", "img")
         add(m, t["save_pdf"], lambda: self.save("pdf"), None, "img")
+        add(m, t["save_qr"], self.save_qr, None, "img")
         add(m, t["print_"], self.print_pdf, "Ctrl+P", "img")
         m.add_separator()
         add(m, t["csv_one"], self.export_current_csv, None, "code")
@@ -2511,16 +2705,16 @@ class App(_Actions):
 
     def _verify(self):
         t = T[self.lang]
-        if _zbar_decode is None:
+        if _barcode_decode is None:
             self.w_verify.config(text=t["verify_na"], fg=GREY); return
         try:
-            res = _zbar_decode(self.img.convert("L"))
-        except Exception as e:  # noqa: BLE001  (e.g. broken zbar install)
+            res = _barcode_decode(self.img.convert("L"))
+        except Exception as e:  # noqa: BLE001  (e.g. a broken zxing-cpp install)
             traceback.print_exc()
             self.verified = False
             self.w_verify.config(text=t["verify_err"].format(e=f"{type(e).__name__}: {e}"), fg=AMBER)
             return
-        ok = len(res) == 1 and res[0].type == "CODE128" and res[0].data.decode() == self.vb.raw
+        ok = res == [("CODE128", self.vb.raw)]
         self.w_verify.config(text=t["verify_ok"] if ok else t["verify_fail"], fg=GREEN if ok else RED)
         self.verified = ok
 
@@ -2572,6 +2766,41 @@ class App(_Actions):
                 self.make_pdf_page().save(p, "PDF", resolution=600)
         except Exception as e:  # noqa: BLE001
             messagebox.showerror(t["save_err"], str(e), parent=self.root); return None
+        self.last_dir = p.parent
+        self.w_msg.config(text=t["saved"].format(p=p.name))
+        return p
+
+    def save_qr(self, path: str | None = None, name: str | None = None) -> Path | None:
+        """EPC payment QR code of the current code as PNG or SVG; asks for the recipient's name."""
+        t = T[self.lang]
+        if not self.vb:
+            self.w_msg.config(text=t["nothing"]); return None
+        if name is None:
+            from tkinter import simpledialog
+            name = simpledialog.askstring(t["save_qr"].rstrip("…"), t["qr_name"], parent=self.root,
+                                          initialvalue=self.cfg.get("qr_name", ""))
+            if not name:
+                return None
+        try:
+            payload = epc_payload(self.vb, name)
+        except VirtualBarcodeError as e:
+            messagebox.showerror(t["save_err"], str(e), parent=self.root); return None
+        if path is None:
+            path = filedialog.asksaveasfilename(
+                parent=self.root, initialdir=self.last_dir, initialfile=f"{self.default_name()}_qr.png",
+                defaultextension=".png", filetypes=[("PNG", "*.png"), ("SVG", "*.svg")])
+            if not path:
+                return None
+        p = Path(path)
+        fmt = "svg" if p.suffix.lower() == ".svg" else "png"
+        if p.suffix.lower() != f".{fmt}":
+            p = p.with_name(p.name + f".{fmt}")
+        try:
+            render_epc(payload, p.with_suffix(""), (fmt,))
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror(t["save_err"], str(e), parent=self.root); return None
+        self.cfg["qr_name"] = " ".join(name.split())
+        self._save_cfg()
         self.last_dir = p.parent
         self.w_msg.config(text=t["saved"].format(p=p.name))
         return p
@@ -2860,6 +3089,72 @@ def _t_read(seed):
         for pre in ("Summa 45 ", "Asiakas 4 ", "Rivi 5 - ", "4 5 4 5 ", "Tel 0401234567\n"):
             assert extract_code(pre + g + " 12 kiitos") == vbs[0].raw, pre; n += 1
         assert [v.raw for v in iter_codes(f"A: {vbs[0].raw} B: {vbs[1].raw} A again {vbs[0].raw}")] == [vbs[0].raw, vbs[1].raw]; n += 1
+        # --- damaged / password-protected PDFs and oversized images: an error for that file, no crash
+        (d / "broken.pdf").write_bytes(b"%PDF-1.4\ngarbage"); (d / "rnd.pdf").write_bytes(bytes(rng.randrange(256) for _ in range(3000)))
+        for name in ("broken.pdf", "rnd.pdf"):
+            r = read_file(d / name); assert not r.codes and "not a readable PDF" in r.error, r.error; n += 1
+        assert read_file(d / "missing.png").error == "file not found"; n += 1
+        Image.new("L", (300, 300), 255).save(d / "big.png")
+        saved_max = Image.MAX_IMAGE_PIXELS
+        try:
+            Image.MAX_IMAGE_PIXELS = 20000          # 300x300 is then over twice the limit: a "bomb"
+            assert "too large" in read_file(d / "big.png").error; n += 1
+        finally:
+            Image.MAX_IMAGE_PIXELS = saved_max
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            assert main(["--read", str(d / "broken.pdf"), str(d / "img.pdf"), "--csv", str(d / "mix.csv")]) == 5
+        assert "broken.pdf" in err.getvalue() and "Traceback" not in err.getvalue(); n += 1
+        assert [r["code"] for r in csv.DictReader(open(d / "mix.csv"))] == [vbs[2].raw]; n += 1   # next file still read
+        # --- EPC payment QR codes: round trips, the Finnish guide's example, rejected payloads
+        for vb in vbs:
+            if not vb.reference.isalnum():
+                continue
+            pl = epc_payload(vb, rng.choice(["Asiakas T. Meikäläinen", "Åbo Båtklubb rf", "Oy Ab"]),
+                             rng.choice(["", "OKOYFIHH", "NDEAFIHHXXX"]))
+            assert parse_epc(pl).raw == vb.raw; n += 1
+            qr = render_epc_image(pl)
+            assert [c.raw for c in read_image(qr).codes] == [vb.raw]; n += 1
+            assert [c.raw for c in read_image(_t_degrade(qr, "rot90", rng)).codes] == [vb.raw]; n += 1
+            # barcode and QR code of the same payment on one page -> one code, not two
+            bar = render_image(vb).convert("L")
+            page = Image.new("L", (bar.width, bar.height + qr.height + 100), 255)
+            page.paste(qr, (0, 0)); page.paste(bar, (0, qr.height + 100))
+            assert [c.raw for c in read_image(page).codes] == [vb.raw]; n += 1
+        guide = ("BCD\n001\n1\nSCT\nOKOYFIHH\nAsiakas T. Meikäläinen\nFI7944052020036082\nEUR158.24\n\n"
+                 "RF07663321328510\n\nReqdExctnDt/2014-01-22")
+        g = parse_epc(guide)
+        assert (g.iban, g.amount, g.reference, g.due_date, g.version) == (
+            "FI7944052020036082", Decimal("158.24"), "RF07663321328510", date(2014, 1, 22), 5); n += 1
+        assert parse_epc(guide.replace("\n", "\r\n")).raw == g.raw; n += 1                  # CRLF separators
+        assert epc_payload(g, "Asiakas T. Meikäläinen", "OKOYFIHH") == guide; n += 1
+        assert parse_epc("BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\n\n\n1232").amount == 0; n += 1   # open amount
+        for bad, why in [("BCD\n002\n1\nSCT\n\nX\nDE89370400440532013000\nEUR1\n\nRF18539007547034", "not Finnish"),
+                         ("BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n\nInvoice 1043", "no reference"),
+                         ("BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1000000\n\n1232", "maximum"),
+                         ("BCD\n001\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1232", "BIC"),
+                         ("BCD\n002\n1\nSCT\n\n\nFI7944052020036082\nEUR1\n\n1232", "name"),
+                         ("BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1233", "check digit"),
+                         ("https://example.com", "not an EPC")]:
+            try:
+                parse_epc(bad); raise AssertionError(bad)
+            except VirtualBarcodeError as e:
+                assert why in str(e), (why, str(e)); n += 1
+        for name, bic, field_ in [("", "", "name"), ("x" * 71, "", "name"), ("Oy", "OKOY", "bic")]:
+            try:
+                epc_payload(g, name, bic); raise AssertionError(name)
+            except FieldError as e:
+                assert e.field == field_; n += 1
+        # a foreign EPC QR code is reported, any other QR code (a web link) is ignored
+        foreign = render_epc_image("BCD\n002\n1\nSCT\n\nX\nDE89370400440532013000\nEUR1.00\n\nRF18539007547034")
+        r = read_image(foreign); assert not r.codes and "not Finnish" in r.rejected[0]; n += 1
+        r = read_image(render_epc_image("https://example.com/invoice")); assert r.error == "no barcode found"; n += 1
+        # files: PNG and SVG of the QR code, the A4 page with both codes
+        pl = epc_payload(vbs[0], "Testi Oy")
+        out = render_epc(pl, d / "qr", ("png", "svg"))
+        assert [x.name for x in out] == ["qr.png", "qr.svg"] and verify_epc_png(out[0], pl); n += 1
+        assert out[1].read_text(encoding="utf-8").startswith("<svg") and 'width="' in out[1].read_text(); n += 1
+        page = make_pdf_page(vbs[0], "fi", epc_name="Testi Oy")
+        assert sorted(_decoder()(page.convert("L"))) == sorted([("CODE128", vbs[0].raw), ("QRCODE", pl)]); n += 1
         # --- CLI
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             assert main(["--read", str(d / "img.pdf"), str(d / "txt.pdf"), "--csv", str(d / "cli.csv")]) == 0
@@ -2870,13 +3165,22 @@ def _t_read(seed):
         assert codes == [vbs[2].raw, vbs[3].raw]; n += 1
         assert len(list(csv.DictReader(open(d / "cli2.csv", encoding="utf-8-sig"), delimiter=";"))) == 2; n += 1
         assert [r["code"] for r in csv.DictReader(open(d / "cli3.csv"))] == [USER]; n += 1
+        # CLI --qr: QR code files, QR on the PDF page, read-back of both; errors
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            assert main([USER, "-o", str(d / "q"), "--format", "all", "--qr", "Testi Oy", "--bic", "okoyfihh",
+                          "--verify"]) == 0
+            assert main([USER, "--decode", "--qr", "Testi Oy"]) == 2
+            assert main([USER, "-o", str(d / "q2"), "--qr", "Testi Oy", "--bic", "BAD"]) == 2
+        assert all((d / f).exists() for f in ("q.png", "q.svg", "q.pdf", "q_qr.png", "q_qr.svg")); n += 1
+        assert not (d / "q2.png").exists() and "bic" in err.getvalue(); n += 1
+        assert {c.raw for c in read_file(d / "q.pdf").codes} == {USER}; n += 1
+        assert [c.raw for c in read_file(d / "q_qr.png").codes] == [USER]; n += 1
     return n
 
 
 
 def dec(img):
-    from pyzbar.pyzbar import decode
-    r = decode(img.convert("L")); return r[0].data.decode() if len(r) == 1 else None
+    r = _decoder()(img.convert("L")); return r[0][1] if len(r) == 1 else None
 
 def pump(root):
     for _ in range(5): root.update(); root.update_idletasks()
@@ -3088,6 +3392,26 @@ def gui_menu_tests(app, root):
         idx = next(i for i in range(fm.index("end") + 1)
                    if fm.type(i) == "command" and fm.entrycget(i, "label") == T["en"]["csv_one"])
         fm.invoke(idx); assert USER in (tmp / "m.csv").read_text(encoding="utf-8-sig"); n += 1
+        # EPC QR code from the menu: name asked (stubbed), PNG written; SVG and errors directly
+        from tkinter import simpledialog
+        saved_ask = simpledialog.askstring
+        try:
+            simpledialog.askstring = lambda *a, **k: "  Testi   Oy "
+            idx = next(i for i in range(fm.index("end") + 1)
+                       if fm.type(i) == "command" and fm.entrycget(i, "label") == T["en"]["save_qr"])
+            fm.invoke(idx); pump(root)
+            assert [c.raw for c in read_file(tmp / "m.png").codes] == [USER] and app.cfg["qr_name"] == "Testi Oy"; n += 1
+            simpledialog.askstring = lambda *a, **k: None                    # cancelled: nothing saved
+            assert app.save_qr() is None; n += 1
+        finally:
+            simpledialog.askstring = saved_ask
+        assert app.save_qr(str(tmp / "q.svg"), name="Testi Oy").suffix == ".svg"; n += 1
+        saved_err = messagebox.showerror; errs = []
+        try:
+            messagebox.showerror = lambda *a, **k: errs.append(a)
+            assert app.save_qr(str(tmp / "q2.png"), name="x" * 80) is None and errs; n += 1
+        finally:
+            messagebox.showerror = saved_err
         em = app.menus["edit"]
         idx = next(i for i in range(em.index("end") + 1)
                    if em.type(i) == "command" and em.entrycget(i, "label") == "Copy IBAN")
@@ -3099,7 +3423,7 @@ def gui_menu_tests(app, root):
         for lang in ("en", "fi", "sv", "nb"):
             app.lang_var.set(lang); pump(root)
             hm = app.menus["help"]            # menus are rebuilt on language change
-            for i, must in [(0, T[lang]["guide_text"][:20]), (1, "Ctrl+O"), (2, "49–54"), (4, "pyzbar"),
+            for i, must in [(0, T[lang]["guide_text"][:20]), (1, "Ctrl+O"), (2, "49–54"), (4, "zxing-cpp"),
                             (5, "vcode2bar " + __version__), (6, "zxing")]:
                 hm.invoke(i); pump(root)
                 w, text = app.last_help
@@ -3319,11 +3643,11 @@ def gui_create_tests(app, root, rng):
 
 
 def gui_robustness_tests(app, root):
-    """A failing render / preview / zbar must be reported in the window, not leave it half-updated."""
+    """A failing render / preview / barcode reader must be reported in the window, not leave it half-updated."""
     n = 0
     g = globals()
     shown = []
-    orig = (g["render_image"], g["_zbar_decode"], messagebox.showerror, App._show_preview)
+    orig = (g["render_image"], g["_barcode_decode"], messagebox.showerror, App._show_preview)
     try:
         app.lang_var.set("en"); pump(root)
         messagebox.showerror = lambda *a, **k: shown.append(a)
@@ -3343,22 +3667,22 @@ def gui_robustness_tests(app, root):
             app.update(); pump(root)
         assert "no _imagingtk" in app.w_verify.cget("text") and str(app.b_png.cget("state")) == "disabled"; n += 1
         App._show_preview = orig[3]
-        # zbar failure at decode time -> amber note, barcode still usable
-        def zbar_boom(img):
-            raise OSError("libzbar.so.0: cannot open shared object file")
-        g["_zbar_decode"] = zbar_boom
+        # barcode reader failure at decode time -> amber note, barcode still usable
+        def reader_boom(img):
+            raise OSError("zxingcpp: cannot open shared object file")
+        g["_barcode_decode"] = reader_boom
         with contextlib.redirect_stderr(io.StringIO()):
             app.update(); pump(root)
-        assert "libzbar" in app.w_verify.cget("text") and app.w_verify.cget("fg") == AMBER; n += 1
+        assert "zxingcpp" in app.w_verify.cget("text") and app.w_verify.cget("fg") == AMBER; n += 1
         assert str(app.b_png.cget("state")) == "normal" and app._photo is not None; n += 1
-        g["_zbar_decode"] = orig[1]
+        g["_barcode_decode"] = orig[1]
         # any other callback error -> error dialog instead of silence
         with contextlib.redirect_stderr(io.StringIO()):
             root.report_callback_exception(ValueError, ValueError("boom"), None)
         assert shown and "boom" in shown[-1][1]; n += 1
         app.update(); pump(root); assert app.verified; n += 1
     finally:
-        g["render_image"], g["_zbar_decode"], messagebox.showerror, App._show_preview = orig
+        g["render_image"], g["_barcode_decode"], messagebox.showerror, App._show_preview = orig
     return n
 
 
@@ -3671,10 +3995,10 @@ def _t_platform(seed):
         assert [k for k, _ in T[lang]["shortcut_rows"]] == [k for k, _ in T["en"]["shortcut_rows"]], lang
         assert len(T[lang]["format_rows"]) == len(T["en"]["format_rows"]), lang
         n += 1
-    # source stays compatible with Python 3.9 grammar (README minimum); a packaged build has no source
+    # source stays compatible with Python 3.11 grammar (README minimum); a packaged build has no source
     if not getattr(sys, "frozen", False):
         import ast
-        ast.parse(Path(__file__).read_text(encoding="utf-8"), feature_version=(3, 9)); n += 1
+        ast.parse(Path(__file__).read_text(encoding="utf-8"), feature_version=(3, 11)); n += 1
     # project information comes from project.ini; nothing about owner or licence is hardcoded
     info = project_info()
     assert info["project"].get("name") and info["license"].get("spdx") and info["license"].get("name"), info
@@ -3685,7 +4009,7 @@ def _t_platform(seed):
     assert "THIRD-PARTY" in notices_text(T["en"]) or "Third-party" in notices_text(T["en"]); n += 1
     rc, out, _ = _cli(["--about", "--lang", "en"])
     assert rc == 0 and info["license"]["name"] in out and __version__ in out; n += 1
-    rc, out, _ = _cli(["--licenses"]); assert rc == 0 and "zbar" in out.lower(); n += 1
+    rc, out, _ = _cli(["--licenses"]); assert rc == 0 and "zxing-cpp" in out.lower(); n += 1
     # without project.ini / notices: a clear message instead of made-up details
     saved_dirs = g["resource_dirs"]
     try:
@@ -3698,7 +4022,7 @@ def _t_platform(seed):
 
 
 def selftest(runs: int = 1) -> int:
-    """Run the built-in test suites RUNS times each. Needs pyzbar+zbar and pypdfium2;
+    """Run the built-in test suites RUNS times each. Needs zxing-cpp and pypdfium2;
     the GUI suite also needs a display."""
     missing = [n for n, ok, _ in component_status() if not ok and not n.startswith("clipboard")]
     if missing:
@@ -3832,6 +4156,10 @@ def main(argv=None) -> int:
     o.add_argument("--format", choices=["png", "svg", "pdf", "both", "all"],
                    help="png, svg, pdf, both (png+svg, default) or all")
     o.add_argument("--text", action="store_true", help="print digits under the bars (spec says not to)")
+    o.add_argument("--qr", metavar="NAME",
+                   help="also write an EPC payment QR code (<stem>_qr.png/.svg, and on the PDF page); "
+                        "NAME is the recipient, which the bank barcode doesn't carry")
+    o.add_argument("--bic", default="", help="recipient's BIC for the QR code (optional)")
     o.add_argument("--verify", action="store_true", help="decode the written PNG back and compare")
     o.add_argument("--csv", metavar="FILE", help="write decoded fields to CSV")
     o.add_argument("--excel", action="store_true", help="CSV for Nordic Excel: ';' + decimal comma + BOM")
@@ -3934,7 +4262,15 @@ def main(argv=None) -> int:
     wants_images = bool(a.output or a.format or a.verify) or (
         len(records) == 1 and records[0][1] == "argument" and not (a.decode or a.csv or a.json or a.read))
     if not wants_images or a.decode:
+        if a.qr:
+            print("ERROR: --qr writes image files: add -o or --format", file=sys.stderr); return 2
         return rc
+    payloads = {}
+    if a.qr:
+        try:
+            payloads = {vb.raw: epc_payload(vb, a.qr, a.bic) for vb, _src in records}
+        except VirtualBarcodeError as e:
+            print(f"ERROR ({getattr(e, 'field', 'qr')}): {e}", file=sys.stderr); return 2
     fmt = a.format or "both"
     formats = {"png": ("png",), "svg": ("svg",), "pdf": ("pdf",), "both": ("png", "svg"),
                "all": ("png", "svg", "pdf")}[fmt]
@@ -3945,14 +4281,20 @@ def main(argv=None) -> int:
     for i, (vb, _src) in enumerate(records):
         st = stem if len(records) == 1 else f"{stem}_{i + 1}"
         paths = render(vb, st, tuple(f for f in formats if f != "pdf"), with_text=a.text)
+        payload = payloads.get(vb.raw)
+        qr_paths = render_epc(payload, f"{st}_qr", tuple(f for f in formats if f != "pdf")) if payload else []
         if "pdf" in formats:
-            pdf = Path(f"{st}.pdf"); make_pdf_page(vb, lang).save(pdf, "PDF", resolution=600)
+            pdf = Path(f"{st}.pdf")
+            make_pdf_page(vb, lang, epc_name=a.qr, epc_bic=a.bic).save(pdf, "PDF", resolution=600)
             paths.append(pdf)
-        for pth in paths:
+        for pth in paths + qr_paths:
             print(t["saved"].format(p=pth), file=info)
         if a.verify:
             png = next(x for x in paths if x.suffix == ".png")
             ok = verify_png(png, vb.raw)
+            qr_png = next((x for x in qr_paths if x.suffix == ".png"), None)
+            if qr_png is not None:
+                ok = ok and verify_epc_png(qr_png, payload)
             print(t["verify_ok"] if ok else t["verify_fail"], file=info)
             if not ok:
                 rc = 3

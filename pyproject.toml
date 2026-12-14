@@ -9,11 +9,11 @@ name = "vcode2bar"
 dynamic = ["version"]
 description = "Finnish virtual barcode (virtuaaliviivakoodi) <-> bank barcode: create, validate, render, print and read back. GUI + CLI."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "LGPL-3.0-only" }   # SPDX id (details: project.ini, LICENSE)
 authors = [{ name = "Elie Koivunen" }]
 keywords = ["virtuaaliviivakoodi", "pankkiviivakoodi", "virtual barcode", "bank barcode", "code128",
-            "finland", "invoice", "iban", "rf reference", "viitenumero"]
+            "finland", "invoice", "iban", "rf reference", "viitenumero", "epc qr", "sepa"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)",
@@ -26,11 +26,12 @@ classifiers = [
     "Natural Language :: Swedish",
     "Natural Language :: Norwegian",
 ]
-dependencies = ["python-barcode>=0.15", "pillow>=10.1"]
+dependencies = ["python-barcode>=0.15", "pillow>=13.0"]
 
 [project.optional-dependencies]
-# reading barcodes from photos/scans + the read-back check, and reading invoice PDFs
-read = ["pyzbar>=0.1.9", "pypdfium2>=4.0"]
+# reading barcodes and EPC QR codes from photos/scans, the read-back check, creating QR codes,
+# and reading invoice PDFs
+read = ["zxing-cpp>=3.2", "pypdfium2>=5.0"]
 
 [project.scripts]
 vcode2bar = "vcode2bar:cli"

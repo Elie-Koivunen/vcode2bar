@@ -21,8 +21,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build tools
@@ -50,21 +50,22 @@ jobs:
             if (-not $p.WaitForExit(600000)) { $p.Kill(); Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "setup timed out" }
             if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "setup exit code $($p.ExitCode)" }
           }
-          # 1) plain silent install: must not touch the VC++ runtime
+          # 1) silent install, then everything must work with nothing else installed
           Run-Setup @()
           $cli = Join-Path $dir "vcode2bar-cli.exe"
           & $cli --version
           if ($LASTEXITCODE -ne 0) { throw "installed program does not start" }
           & $cli --decode $env:SAMPLE_CODE --lang en
-          # 2) again with /INSTALLVCREDIST=1 (upgrade in place; downloads + checks + installs the
-          #    Microsoft runtime only if it is missing), then barcode reading must work
-          Run-Setup @("/INSTALLVCREDIST=1")
           $deps = & $cli --deps | Out-String
           Write-Host $deps
-          if ($deps -notmatch "OK\s+pyzbar") { throw "zbar not usable after install" }
+          if ($deps -notmatch "OK\s+zxing-cpp") { throw "barcode reader not usable after install" }
           $tmp = Join-Path $env:RUNNER_TEMP "render"
-          & $cli $env:SAMPLE_CODE -o "$tmp" --format all --verify
+          & $cli $env:SAMPLE_CODE -o "$tmp" --format all --verify --qr "Testi Oy"
           if ($LASTEXITCODE -ne 0) { throw "render/read-back failed" }
+          # 2) again over the installed version (upgrade in place)
+          Run-Setup @()
+          & $cli --version
+          if ($LASTEXITCODE -ne 0) { throw "program does not start after an upgrade" }
           # Start menu entry, uninstall entry, uninstall
           $uninst = Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" |
                     Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like "vcode2bar*" }
@@ -90,14 +91,14 @@ jobs:
     runs-on: ubuntu-22.04          # oldest supported glibc: the packages also run on newer systems
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libzbar0 xvfb
+          sudo apt-get install -y xvfb
           python -m pip install --upgrade pip
           python -m pip install -r packaging/requirements.txt
       - name: Build and test (full self-test, trial install)
@@ -131,51 +132,31 @@ jobs:
           elif command -v dnf >/dev/null; then dnf install -y -q tar gzip gawk findutils
           elif command -v zypper >/dev/null; then zypper -n -q install tar gzip gawk
           elif command -v pacman >/dev/null; then pacman -Sy --noconfirm --needed tar gzip gawk; fi
-      - name: Install (the setup script installs ZBar with the system's package manager), use, uninstall
+      - name: Install, use (nothing else is installed), uninstall
         run: |
           set -eux
           sh ./vcode2bar-*-linux-x64-setup.sh --yes
           vcode2bar --version
           vcode2bar --deps | tee deps.txt
-          grep -E "^OK +pyzbar" deps.txt
-          vcode2bar "$SAMPLE_CODE" -o /tmp/x --format all --verify
+          grep -E "^OK +zxing-cpp" deps.txt
+          vcode2bar "$SAMPLE_CODE" -o /tmp/x --format all --verify --qr "Testi Oy"
           vcode2bar --read /tmp/x.pdf --json | grep "$SAMPLE_CODE"
+          vcode2bar --read /tmp/x_qr.png --json | grep "$SAMPLE_CODE"
           sh /usr/local/share/vcode2bar/setup.sh --uninstall
           # check the files, not "command -v": the shell remembers the path of a command it has run
           test ! -e /usr/local/bin/vcode2bar
           test ! -e /usr/local/share/vcode2bar
 
-  sources:
-    name: LGPL sources for the Windows libraries
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download and check against the pinned checksums
-        run: |
-          set -eu
-          mkdir sources
-          grep -E '\.(tar\.bz2|tar\.gz)\s' packaging/third-party-sources.txt | while read -r sum name url; do
-            curl -fsSL --retry 3 -o "sources/$name" "$url"
-            echo "$sum  sources/$name" | sha256sum -c -
-          done
-          ls -la sources
-      - uses: actions/upload-artifact@v7
-        with:
-          name: lgpl-sources
-          path: sources/*
-          retention-days: 14
-
   publish:
     name: Publish the release
     if: startsWith(github.ref, 'refs/tags/vcode2bar-v')
-    needs: [windows, linux, distros, sources]
+    needs: [windows, linux, distros]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: assets
@@ -191,7 +172,7 @@ jobs:
           cat SHA256SUMS.txt
           cd ..
           awk -v v="$version" '$0 ~ "^## " v " " {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
-          printf '\n---\nDownloads: Windows and Linux installers and portable packages, SHA256SUMS.txt.\nThe zbar and libiconv source archives are the corresponding source code of the LGPL libraries in the Windows packages.\n' >> notes.md
+          printf '\n---\nDownloads: Windows and Linux installers and portable packages, SHA256SUMS.txt.\n' >> notes.md
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Create the GitHub release
         env:
