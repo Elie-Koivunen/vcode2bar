@@ -149,7 +149,7 @@ def collect_system_licenses(app: Path) -> None:
         if f.name not in SYSTEM_LINUX:
             continue
         r = subprocess.run(["dpkg-query", "-S", f"*/{f.name}"], capture_output=True, text=True)
-        owners = {line.split(":")[0] for line in r.stdout.splitlines() if line.endswith("/" + f.name)}
+        owners = {line.split(":")[0] for line in r.stdout.splitlines() if line.endswith("/lib/x86_64-linux-gnu/" + f.name)}
         if len(owners) != 1:
             sys.exit(f"{f.name}: cannot tell which system package it comes from ({sorted(owners)}); build on Ubuntu or Debian")
         pkg = owners.pop()
