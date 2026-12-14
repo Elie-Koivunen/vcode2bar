@@ -131,7 +131,7 @@
     if (state.vb && nDigits !== 54) $("count").textContent = t("found");
     fillDetails();
     renderPreview();
-    for (const id of ["btn-png", "btn-svg", "btn-pdf", "btn-print", "btn-add", "btn-csv1"]) $(id).disabled = !state.vb;
+    for (const id of ["btn-png", "btn-svg", "btn-pdf", "btn-qr", "btn-print", "btn-add", "btn-csv1"]) $(id).disabled = !state.vb;
   }
 
   function fillDetails() {
@@ -229,6 +229,36 @@
     download(new Blob([pdfBytes(state.vb)], { type: "application/pdf" }), defaultName(state.vb) + ".pdf");
     message(fmt("saved", { p: defaultName(state.vb) + ".pdf" }));
   }
+  /** EPC payment QR code as PNG; asks for the recipient's name, which the bank barcode doesn't carry. */
+  async function saveQr(name) {
+    if (!state.vb) { message(t("nothing")); return null; }
+    if (name == null) {
+      let last = "";
+      try { last = localStorage.getItem("vcode2bar.qr_name") || ""; } catch (e) { /* storage off */ }
+      name = window.prompt(t("qr_name"), last);
+      if (!name) return null;
+    }
+    let payload;
+    try {
+      payload = VC.epcPayload(state.vb, name);
+    } catch (e) {
+      if (!(e instanceof VC.VCError)) throw e;
+      notice(t("save_err"), e.message);
+      return null;
+    }
+    try {
+      const bytes = await VCRender.qrPng(await VCReader.epcMatrix(payload));
+      const file = defaultName(state.vb) + "_qr.png";
+      download(new Blob([bytes], { type: "image/png" }), file);
+      try { localStorage.setItem("vcode2bar.qr_name", name.split(/\s+/).filter(Boolean).join(" ")); } catch (e) { /* storage off */ }
+      message(fmt("saved", { p: file }));
+      return { payload, bytes };
+    } catch (e) {
+      notice(t("save_err"), String(e && e.message || e));
+      return null;
+    }
+  }
+
   /** Like the Python version: open the A4 PDF in the browser's PDF viewer, and print from there. */
   function printPdf() {
     if (!state.vb) return;
@@ -588,6 +618,7 @@
     $("btn-png").addEventListener("click", savePng);
     $("btn-svg").addEventListener("click", saveSvg);
     $("btn-pdf").addEventListener("click", savePdf);
+    $("btn-qr").addEventListener("click", () => saveQr());
     $("btn-print").addEventListener("click", printPdf);
     $("btn-add").addEventListener("click", () => state.vb && addRecord(state.vb, state.loadedFrom.get(state.vb.raw) || t("manual")));
     $("btn-csv1").addEventListener("click", () => state.vb &&
@@ -674,7 +705,7 @@
     $("input").focus();
     const projectLoaded = loadProject();
     window.vcode2barApp = { state, setInput, update, readFiles, importCsv, addRecord, showTab, formChanged, exportCsv, pdfBytes,
-                            projectLoaded, aboutLines, openHelp };
+                            projectLoaded, aboutLines, openHelp, saveQr };
   }
 
   init();

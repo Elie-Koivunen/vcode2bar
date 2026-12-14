@@ -45,13 +45,21 @@ The window has three tabs: **Barcode**, **Create** and **List**. The same featur
    - An amber due date means the invoice is **overdue** (number of days shown) or **due today**.
    - Amount *open (payer decides)* means the code has no amount (`000000 00`).
 3. The **barcode preview** is rendered with the same code that writes the files. The line under it
-   shows the **read-back check**: the image is decoded again with zbar and compared with the code
+   shows the **read-back check**: the image is decoded again with zxing-cpp and compared with the code
    (*✓ Read-back check: image decodes to the same code*). If it ever says FAILED, don't use the image.
 4. **Save PNG** (600 dpi), **Save SVG** (vector), **Save PDF (A4)** (payment details and the
    full-size barcode on an A4 page), or **Print…**, which opens that PDF in your default PDF viewer
    for printing. File names default to `viivakoodi_<reference>_<due date>`.
 5. *Print digits under bars* is off by default because the bank specification says the barcode must
    not have human-readable digits next to it. Turn it on only if you know the recipient wants them.
+
+### EPC QR code (SEPA payment QR)
+
+*File → Save EPC QR code…* writes the same payment as an **EPC QR code**, the QR code that most
+European banking apps can scan (EPC069-12, with the Finnish profile from Finanssiala's 2015 guide).
+The QR code has to carry the recipient's name, which the 54-digit code doesn't, so the program asks
+for it once and remembers it. The file is a 600 dpi PNG or an SVG. The PDF page from the command line
+can carry the QR code next to the barcode (`--qr NAME`, see the [command-line reference](CLI.md)).
 
 If a code is invalid, the status line says why (e.g. *IBAN checksum failed*, *Reference check digit
 failed*, *Code must be 54 digits, got 53*) and the save buttons stay disabled.
@@ -103,10 +111,15 @@ one came from. The same code is never added twice.
   Explorer/Finder work too.
 - Rotated, tilted (up to ±30°), small, noisy, speckled and JPEG-compressed images are handled.
   Other barcodes on the page (e.g. an invoice number in Code 128) are reported as *ignored*.
+- **EPC QR codes** (the SEPA payment QR printed on many invoices) are read too, when they hold a
+  euro amount, a Finnish IBAN and a reference; they become a virtual barcode in the list. A barcode and
+  a QR code for the same payment are listed once. Other QR codes (web links etc.) are skipped.
+- A damaged or password-protected PDF, or an image too large to read safely, gives a clear error
+  for that file and the others are still read.
 - Every code found goes to the list. The first one opens on the Barcode tab, and the status line
   says which file it came from. A file with no barcode gives a warning.
 
-Reading needs the optional `pyzbar` package (and `pypdfium2` for PDFs). *Help → Check components*
+Reading needs the optional `zxing-cpp` package (and `pypdfium2` for PDFs). *Help → Check components*
 shows what is installed.
 
 ## Importing a CSV of many invoices
@@ -196,10 +209,9 @@ This needs WSL interop, which is on by default (`[interop]` in `/etc/wsl.conf`).
 
 | Symptom | Fix |
 |---|---|
-| *Read-back check unavailable* | `pip install pyzbar` (Linux: plus `libzbar0t64`/`libzbar0`; macOS: `brew install zbar`). |
+| *Read-back check unavailable* | `pip install zxing-cpp`. |
 | *Could not render the barcode: …* under the preview | The exact error is shown there and in full in the terminal. Run `python vcode2bar.py --deps`. |
 | Opening PDFs says *PDF support needs: pip install pypdfium2* | `pip install pypdfium2`. |
 | *Paste image* on Linux says xclip is missing | `sudo apt install xclip` (X11) or `wl-clipboard` (Wayland). |
 | The window doesn't open (SSH, server, WSL without WSLg) | The program says so and exits with code 4. Use the [command line](CLI.md). |
 | PDF page shows `a`/`o` instead of `ä`/`ö` | No suitable system font was found, so the page falls back to ASCII. Install DejaVu or Liberation fonts. |
-| Windows: `pyzbar` import fails | Install the Visual C++ 2013 Redistributable (x64). |

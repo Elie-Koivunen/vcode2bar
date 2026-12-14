@@ -92,7 +92,7 @@ The tabs, buttons and texts are the same as in the Python GUI – see the [user 
 - GitHub Pages, which hosts the files, sees the page requests like any web server (IP address, time),
   but never the codes or files you work with – those never leave the browser.
 - Third-party code (served from this site): ZXing-C++ via [zxing-wasm](https://github.com/Sec-ant/zxing-wasm)
-  (MIT) for reading barcodes and [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for PDFs –
+  (MIT; its QR writer embeds Zint, BSD-3-Clause) for reading barcodes and writing EPC QR codes, and [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for PDFs –
   see [`web/vendor/README.md`](../web/vendor/README.md) for versions and checksums.
 - **Licence and notices:** the footer and *Help → About* take the licence, copyright, website and
   contact from `web/project.ini`, a copy of the repository's `project.ini`. *Help → Third-party
@@ -135,7 +135,7 @@ web/
 │   ├── strings-web.js    web-only texts in EN/FI/SV/NB
 │   ├── strings-core.js   GENERATED: all texts of vcode2bar.py + the version number
 │   └── code128-table.js  GENERATED: Code 128 bar patterns from python-barcode
-├── vendor/               zxing-wasm 3.1.5 (MIT), pdfjs-dist 6.4.299 (Apache-2.0) – unmodified
+├── vendor/               zxing-wasm 3.1.9 (MIT), pdfjs-dist 6.5.438 (Apache-2.0) – unmodified
 ├── tests/                test page, vectors.json (GENERATED) and fixture files
 └── tools/
     ├── gen_fixtures.py   regenerates the GENERATED files from vcode2bar.py

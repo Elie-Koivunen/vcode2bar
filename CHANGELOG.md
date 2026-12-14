@@ -5,15 +5,38 @@ This repository holds the latest version. Earlier versions (1.2.0–1.4.0), thei
 complete earlier history are kept in the
 [vibe repository's vcode2bar archive](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive).
 
-## Unreleased
+## 1.6.0 – 2026-12-14
+
+zxing-cpp instead of ZBar, EPC QR codes (SEPA payment QR), Python 3.11+, and the move to LGPL-3.0-only.
 
 ### Changed
-- **Licence: LGPL-3.0-only** (was PolyForm Noncommercial 1.0.0), from the next release after 1.5.0.
+- **Licence: LGPL-3.0-only** (was PolyForm Noncommercial 1.0.0), from 1.6.0.
   - [LICENSE](LICENSE) holds the GNU LGPL 3.0 text, and [LICENSE.GPL](LICENSE.GPL) the GNU GPL 3.0
     text it builds on. Both go into every package and onto the web version.
   - `pyproject.toml` and `project.ini` use the SPDX id `LGPL-3.0-only`.
   - Source files carry an `SPDX-License-Identifier` line.
   - Releases up to and including 1.5.0 keep the terms they were published with.
+- **Barcode reader: zxing-cpp replaces pyzbar/ZBar.** ZBar is unmaintained; zxing-cpp is a plain pip
+  wheel with no system library, so:
+  - the Windows installer no longer needs or installs the Visual C++ 2013 runtime;
+  - the Linux installer no longer installs ZBar (its `--no-prerequisites` and `--prerequisites-only`
+    options are gone), and the portable packages read barcodes out of the box;
+  - the LGPL-2.1 ZBar and libiconv sources are no longer shipped with the release.
+- **Python 3.11 or newer** (3.9 and 3.10 are end of life). CI tests 3.11 and 3.13.
+- **Dependencies:** Pillow 13.0 (fixes the security advisories in 12.x), pypdfium2 5.15.2; web:
+  zxing-wasm 3.1.9, PDF.js 6.5.438; GitHub Actions `checkout`/`setup-python` v7.
+
+### Added
+- **EPC QR codes (SEPA payment QR), Finnish profile.**
+  - Reading: photos, scans and PDFs with an EPC QR code give the same virtual barcode as the bank
+    barcode; a page with both lists the payment once. Other QR codes are skipped.
+  - Writing: *File → Save EPC QR code…* (GUI), `--qr NAME [--bic BIC]` (command line, also puts the QR
+    on the PDF page and checks it with `--verify`), and *Save EPC QR code* on the web page.
+
+### Fixed
+- A damaged, password-protected or non-PDF file named `.pdf`, or an image over Pillow's pixel limit,
+  crashed `--read` with a traceback and stopped the batch. Each now gives a one-line error for that
+  file (exit 5) and the other files are still read. The web version reports damaged PDFs the same way.
 
 ## 1.5.0 – 2026-10-16
 

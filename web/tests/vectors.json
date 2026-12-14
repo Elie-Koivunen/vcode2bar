@@ -1,5 +1,5 @@
 {
- "generated_from": "vcode2bar 1.5.0",
+ "generated_from": "vcode2bar 1.6.0",
  "valid": [
   {
    "source": "official 1",
@@ -5831,6 +5831,324 @@
    "navn"
   ]
  },
+ "epc_parse": [
+  {
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nAsiakas T. Meikäläinen\nFI7944052020036082\nEUR158.24\n\nRF07663321328510\n\nReqdExctnDt/2014-01-22",
+   "code": "579440520200360820001582407000000000663321328510140122"
+  },
+  {
+   "payload": "BCD\r\n001\r\n1\r\nSCT\r\nOKOYFIHH\r\nAsiakas T. Meikäläinen\r\nFI7944052020036082\r\nEUR158.24\r\n\r\nRF07663321328510\r\n\r\nReqdExctnDt/2014-01-22",
+   "code": "579440520200360820001582407000000000663321328510140122"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\n\n\n1232",
+   "code": "479440520200360820000000000000000000000000001232000000"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\nX\nDE89370400440532013000\nEUR1\n\nRF18539007547034",
+   "message": "EPC QR code: account DE... is not Finnish, so there is no bank barcode for it"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n\nInvoice 1043",
+   "message": "EPC QR code: no reference number (a bank barcode needs one) - it has a free-text message instead"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1000000\n\n1232",
+   "message": "EPC QR code: amount 1000000 EUR exceeds the bank barcode maximum 999999.99"
+  },
+  {
+   "payload": "BCD\n001\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1232",
+   "message": "EPC QR code: version 001 needs a BIC"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\n\nFI7944052020036082\nEUR1\n\n1232",
+   "message": "EPC QR code: the recipient's name is missing"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1233",
+   "message": "EPC QR code: Reference check digit is wrong: 1233 (for base 123 it is 2)"
+  },
+  {
+   "payload": "BCD\n002\n1\nSCT\n\nX\nFI7944052020036082\nEUR1,00\n\n1232",
+   "message": "EPC QR code: invalid amount 'EUR1,00'"
+  },
+  {
+   "payload": "BCD\n003\n1\nSCT\n\nX\nFI7944052020036082\nEUR1\n\n1232",
+   "message": "EPC QR code: unsupported version or header"
+  },
+  {
+   "payload": "https://example.com",
+   "message": "not an EPC payment QR code"
+  }
+ ],
+ "epc_build": [
+  {
+   "code": "479440520200360820048831500000000868516259619897100612",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI7944052020036082\nEUR4883.15\n\n868516259619897\n\nReqdExctnDt/2010-06-12"
+  },
+  {
+   "code": "458101710000001220004829900000000559582243294671120131",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI5810171000000122\nEUR482.99\n\n559582243294671\n\nReqdExctnDt/2012-01-31"
+  },
+  {
+   "code": "402500046400013020006938000000069875672083435364110724",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI0250004640001302\nEUR693.80\n\n69875672083435364\n\nReqdExctnDt/2011-07-24"
+  },
+  {
+   "code": "415660100015306410074445400000007758474790647489191219",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI1566010001530641\nEUR7444.54\n\n7758474790647489\n\nReqdExctnDt/2019-12-19"
+  },
+  {
+   "code": "416800014000502670009358500000078777679656628687000000",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI1680001400050267\nEUR935.85\n\n78777679656628687"
+  },
+  {
+   "code": "473313130010000580000000000000000000000000868624130809",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI7331313001000058\n\n\n868624\n\nReqdExctnDt/2013-08-09"
+  },
+  {
+   "code": "483330100011007751500002000092125374252539897737160525",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI8333010001100775\nEUR150000.20\n\n92125374252539897737\n\nReqdExctnDt/2016-05-25"
+  },
+  {
+   "code": "439363630020924920000010300000000000000590738390230311",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI3936363002092492\nEUR1.03\n\n590738390\n\nReqdExctnDt/2023-03-11"
+  },
+  {
+   "code": "492393900010033910000000200000000000000001357914991224",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI9239390001003391\nEUR0.02\n\n1357914\n\nReqdExctnDt/2099-12-24"
+  },
+  {
+   "code": "579440520200360820048831509000000868516259619897100612",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI7944052020036082\nEUR4883.15\n\nRF09868516259619897\n\nReqdExctnDt/2010-06-12"
+  },
+  {
+   "code": "558101710000001220004829906000000559582243294671100131",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI5810171000000122\nEUR482.99\n\nRF06559582243294671\n\nReqdExctnDt/2010-01-31"
+  },
+  {
+   "code": "502500046400013020006938061000000000698756720839110724",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI0250004640001302\nEUR693.80\n\nRF61698756720839\n\nReqdExctnDt/2011-07-24"
+  },
+  {
+   "code": "515660100015306410074445484000007758474790647489191219",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI1566010001530641\nEUR7444.54\n\nRF847758474790647489\n\nReqdExctnDt/2019-12-19"
+  },
+  {
+   "code": "516800014000502670009358560000078777679656628687000000",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI1680001400050267\nEUR935.85\n\nRF6078777679656628687"
+  },
+  {
+   "code": "573313130010000580000000010000000000000000868624130809",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI7331313001000058\n\n\nRF10868624\n\nReqdExctnDt/2013-08-09"
+  },
+  {
+   "code": "583330100011007751500002071092125374252539897737160525",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI8333010001100775\nEUR150000.20\n\nRF7192125374252539897737\n\nReqdExctnDt/2016-05-25"
+  },
+  {
+   "code": "539363630020924920000010366000000000000590738390230311",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI3936363002092492\nEUR1.03\n\nRF66590738390\n\nReqdExctnDt/2023-03-11"
+  },
+  {
+   "code": "592393900010033910000000295000000000000001357914991224",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI9239390001003391\nEUR0.02\n\nRF951357914\n\nReqdExctnDt/2099-12-24"
+  },
+  {
+   "code": "437159030000007760000122500000000000000000011112161221",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI3715903000000776\nEUR12.25\n\n11112\n\nReqdExctnDt/2016-12-21"
+  },
+  {
+   "code": "449500094200287300001002000000000000001234567907201212",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI4950009420028730\nEUR100.20\n\n1234567907\n\nReqdExctnDt/2020-12-12"
+  },
+  {
+   "code": "447757540057005397122412600027748702451835777473600101",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI4775754005700539\nEUR712241.26\n\n27748702451835777473\n\nReqdExctnDt/2060-01-01"
+  },
+  {
+   "code": "425357940246534356831681300012654019454962175478000000",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI2535794024653435\nEUR683168.13\n\n12654019454962175478"
+  },
+  {
+   "code": "533755545733018308332910219350087422562289021802510312",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI3375554573301830\nEUR833291.02\n\nRF19350087422562289021802\n\nReqdExctnDt/2051-03-12"
+  },
+  {
+   "code": "560485365694119570998299574899062146350573895112780617",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI6048536569411957\nEUR99829.95\n\nRF74899062146350573895112\n\nReqdExctnDt/2078-06-17"
+  },
+  {
+   "code": "425842971969593805158144800083234288146870835686150628",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI2584297196959380\nEUR515814.48\n\n83234288146870835686\n\nReqdExctnDt/2015-06-28"
+  },
+  {
+   "code": "511506374480890776004307737610630069002303565928970912",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI1150637448089077\nEUR600430.77\n\nRF37610630069002303565928\n\nReqdExctnDt/2097-09-12"
+  },
+  {
+   "code": "586875940993444038838124371866604306317118908511000000",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI8687594099344403\nEUR883812.43\n\nRF71866604306317118908511"
+  },
+  {
+   "code": "551455085997629694855283612797837692460593538151570905",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI5145508599762969\nEUR485528.36\n\nRF12797837692460593538151\n\nReqdExctnDt/2057-09-05"
+  },
+  {
+   "code": "547817865877552175482717053681834770355854723825000000",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI4781786587755217\nEUR548271.70\n\nRF53681834770355854723825"
+  },
+  {
+   "code": "529893897021992487265833072674702542152117936348000000",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI2989389702199248\nEUR726583.30\n\nRF72674702542152117936348"
+  },
+  {
+   "code": "506089919853104334421573876392814925842204517458980401",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI0608991985310433\nEUR442157.38\n\nRF76392814925842204517458\n\nReqdExctnDt/2098-04-01"
+  },
+  {
+   "code": "513775986189959365628859391819623093215201802300800909",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI1377598618995936\nEUR562885.93\n\nRF91819623093215201802300\n\nReqdExctnDt/2080-09-09"
+  },
+  {
+   "code": "486857346039762290694016700053132434669233479615390909",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI8685734603976229\nEUR69401.67\n\n53132434669233479615\n\nReqdExctnDt/2039-09-09"
+  },
+  {
+   "code": "471670659307970256834049800045412935997448998291040316",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI7167065930797025\nEUR683404.98\n\n45412935997448998291\n\nReqdExctnDt/2004-03-16"
+  },
+  {
+   "code": "477770895130830460649496200025750409923979594537230627",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI7777089513083046\nEUR64949.62\n\n25750409923979594537\n\nReqdExctnDt/2023-06-27"
+  },
+  {
+   "code": "463698484279657093375551100060043480391699123705961218",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI6369848427965709\nEUR337555.11\n\n60043480391699123705\n\nReqdExctnDt/2096-12-18"
+  },
+  {
+   "code": "569961252243028018779439075910474072197498767192090918",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI6996125224302801\nEUR877943.90\n\nRF75910474072197498767192\n\nReqdExctnDt/2009-09-18"
+  },
+  {
+   "code": "578826962171580144439129053076084098062608342577750811",
+   "name": "  Åbo   Båtklubb rf ",
+   "bic": "okoyfihh",
+   "payload": "BCD\n001\n1\nSCT\nOKOYFIHH\nÅbo Båtklubb rf\nFI7882696217158014\nEUR443912.90\n\nRF5376084098062608342577\n\nReqdExctnDt/2075-08-11"
+  },
+  {
+   "code": "409592344603137928183111300041807162522957676699601120",
+   "name": "Oy Ab",
+   "bic": "NDEAFIHHXXX",
+   "payload": "BCD\n001\n1\nSCT\nNDEAFIHHXXX\nOy Ab\nFI0959234460313792\nEUR818311.13\n\n41807162522957676699\n\nReqdExctnDt/2060-11-20"
+  },
+  {
+   "code": "439648861097926830962262300066090723372773247227670820",
+   "name": "Asiakas T. Meikäläinen",
+   "bic": "",
+   "payload": "BCD\n002\n1\nSCT\n\nAsiakas T. Meikäläinen\nFI3964886109792683\nEUR96226.23\n\n66090723372773247227\n\nReqdExctnDt/2067-08-20"
+  }
+ ],
+ "epc_build_errors": [
+  {
+   "code": "479440520200360820048831500000000868516259619897100612",
+   "name": "",
+   "bic": "",
+   "field": "name"
+  },
+  {
+   "code": "479440520200360820048831500000000868516259619897100612",
+   "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "bic": "",
+   "field": "name"
+  },
+  {
+   "code": "479440520200360820048831500000000868516259619897100612",
+   "name": "Oy",
+   "bic": "OKOY",
+   "field": "bic"
+  },
+  {
+   "code": "479440520200360820048831500000000868516259619897100612",
+   "name": " \t ",
+   "bic": "",
+   "field": "name"
+  }
+ ],
  "format": [
   {
    "code": "479440520200360820048831500000000868516259619897100612",
@@ -6104,6 +6422,28 @@
    "file": "not_an_image.png",
    "codes": [],
    "error_any": true
+  },
+  {
+   "file": "py_damaged.pdf",
+   "codes": [],
+   "error_contains": "not a readable PDF"
+  },
+  {
+   "file": "py_epc_qr.png",
+   "codes": [
+    "579440520200360820048831509000000868516259619897100612"
+   ]
+  },
+  {
+   "file": "py_epc_and_bar.png",
+   "codes": [
+    "579440520200360820048831509000000868516259619897100612"
+   ]
+  },
+  {
+   "file": "py_epc_foreign.png",
+   "codes": [],
+   "rejected_contains": "not Finnish"
   }
  ]
 }

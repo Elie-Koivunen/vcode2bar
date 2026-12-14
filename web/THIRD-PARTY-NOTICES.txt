@@ -25,30 +25,22 @@ python-barcode 0.16.1 (Code 128 encoding and rendering)
     Licence: MIT.
     https://github.com/WhyNotHugo/python-barcode             licenses/python-barcode/
 
-Pillow 12.3.0 (images)
+Pillow 13.0.0 (images)
     Licence: MIT-CMU (HPND). Pillow's packages include libjpeg-turbo, libpng, zlib, libtiff,
     FreeType, Little CMS, libwebp, OpenJPEG, HarfBuzz and other libraries; their licences are
     part of Pillow's licence file.
     https://python-pillow.github.io/                         licenses/pillow/
 
-pyzbar 0.1.9 (barcode reading, Python part)
-    Licence: MIT.
-    https://github.com/NaturalHistoryMuseum/pyzbar           licenses/pyzbar/
+zxing-cpp 3.2.2 (reading barcodes and QR codes, the read-back check, creating EPC QR codes)
+    Licence: Apache-2.0 (ZXing-C++ and its Python module). For creating codes it includes the
+    backend of Zint (libzint), licence BSD-3-Clause, Copyright (C) 2008-2025 Robin Stuart.
+    The Windows package of zxing-cpp also includes Microsoft's C++ runtime library
+    (msvcp140-<hash>.dll in the zxing_cpp.libs folder), redistributable under the Microsoft
+    Visual Studio licence terms, as Python includes vcruntime140.dll.
+    https://github.com/zxing-cpp/zxing-cpp                   licenses/zxing-cpp/
+    https://github.com/zint/zint                             licenses/zxing-cpp/zint-LICENSE.txt
 
-ZBar 0.10 and GNU libiconv 1.14 (barcode reading library) - WINDOWS PACKAGES ONLY
-    Files: libzbar-64.dll and libiconv.dll, unmodified copies from the pyzbar 0.1.9 Windows
-    package (built by the pyzbar authors; https://github.com/NaturalHistoryMuseum/barcode-reader-dlls).
-    Licence: GNU Lesser General Public License version 2.1 (LGPL-2.1).
-    They are separate, dynamically loaded libraries: you may replace them with your own
-    compatible builds. The complete corresponding source code is published with every
-    vcode2bar release on GitHub, next to the packages (zbar-0.10.tar.bz2 and
-    libiconv-1.14.tar.gz), and is also available from
-    https://sourceforge.net/projects/zbar/files/zbar/0.10/ and
-    https://ftp.gnu.org/pub/gnu/libiconv/                    licenses/lgpl-2.1.txt
-    On Linux, ZBar is not included: the installer installs it from the distribution's own
-    package (libzbar0 / zbar) when you agree.
-
-pypdfium2 5.14.0 with PDFium (reading invoice PDFs)
+pypdfium2 5.15.2 with PDFium (reading invoice PDFs)
     Licence: Apache-2.0 or BSD-3-Clause (pypdfium2); BSD-3-Clause (PDFium) with its bundled
     libraries (FreeType, ICU, Little CMS, libjpeg-turbo, OpenJPEG, libpng, zlib, Abseil and
     others) under their own permissive licences.
@@ -64,12 +56,6 @@ Inno Setup (the engine of the Windows installer, setup.exe) - WINDOWS INSTALLER 
     Licence: Inno Setup License.
     https://jrsoftware.org/                                  licenses/inno-setup-license.txt
 
-Microsoft Visual C++ 2013 Redistributable (x64) - NOT INCLUDED
-    The Windows ZBar library needs this Microsoft runtime. vcode2bar does not include it: if it
-    is missing, the Windows installer offers to download Microsoft's official installer
-    (12.0.40664, checked by its SHA-256 checksum) from microsoft.com, which installs it under
-    Microsoft's own licence terms.
-
 When you run vcode2bar from source (python vcode2bar.py), these libraries are installed by
 you from their own distributions (pip, your package manager) under the same licences.
 
@@ -77,12 +63,12 @@ you from their own distributions (pip, your package manager) under the same lice
 2. Web version (https://elie-koivunen.github.io/vcode2bar/web/)
 ------------------------------------------------------------------------------------------------
 
-zxing-wasm 3.1.5 (barcode reading in the browser; ZXing-C++ compiled to WebAssembly)
+zxing-wasm 3.1.9 (barcode and QR code reading in the browser; ZXing-C++ compiled to WebAssembly)
     Licence: MIT (zxing-wasm); ZXing-C++ under Apache-2.0.
     https://github.com/Sec-ant/zxing-wasm                    web/vendor/zxing-wasm/LICENSE
     https://github.com/zxing-cpp/zxing-cpp                   web/vendor/zxing-wasm/LICENSE.zxing-cpp
 
-PDF.js 6.4.299 (reading invoice PDFs in the browser)
+PDF.js 6.5.438 (reading invoice PDFs in the browser)
     Licence: Apache-2.0.
     https://github.com/mozilla/pdf.js                        web/vendor/pdfjs/LICENSE
 
@@ -93,15 +79,18 @@ Both are included unmodified; versions and checksums are listed in web/vendor/RE
 ------------------------------------------------------------------------------------------------
 
 The bank barcode follows the public specification "Pankkiviivakoodi-opas" (bank barcode guide,
-version 5.3) published by Finance Finland (Finanssiala ry). vcode2bar implements that public
-specification; it does not include the document.
+version 5.3) published by Finance Finland (Finanssiala ry). The payment QR code follows the
+European Payments Council's guideline EPC069-12 ("Quick Response Code: Guidelines to Enable
+Data Capture for the Initiation of a SEPA Credit Transfer") and Finance Finland's guide "QR-koodin
+käyttö tilisiirtolomakkeella". vcode2bar implements these public specifications; it does not
+include the documents.
 
 ------------------------------------------------------------------------------------------------
 4. Trademarks and non-affiliation
 ------------------------------------------------------------------------------------------------
 
 vcode2bar is an independent project. It is not affiliated with, sponsored or endorsed by
-Finance Finland (Finanssiala ry) or any bank, nor by VST Enterprises Ltd (owner of the VCode
+Finance Finland (Finanssiala ry), the European Payments Council or any bank, nor by VST Enterprises Ltd (owner of the VCode
 trademark) or Karamba Security Ltd (owner of the VCODE trademark); the name vcode2bar is not
 derived from their products.
 

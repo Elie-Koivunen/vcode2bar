@@ -31,9 +31,10 @@ texts or validation here, regenerate them** (CI fails otherwise) and mirror the 
 | Building codes | `build_code()`, `normalize_iban`, `normalize_reference`, `parse_amount`, `parse_due`, `fi_reference`, `rf_reference`, `FieldError` | The inverse of `parse()`. Every error names the offending field (`FieldError.field`) so the GUI and CLI can point at it. `build_code` round-trips its result through `parse` as a guard. |
 | Rendering | `SPEC_OPTS`, `render_image()`, `render()`, `code128c_checksum`, `verify_png` | Code 128 set C via python-barcode. PNG/SVG writers plus in-memory PIL images. |
 | Finding codes in text | `CODE_RE`, `iter_codes()`, `extract_code()` | Overlapping-lookahead regex, so a stray digit before the code can't hide it. Spaces/dashes inside allowed. |
+| EPC QR codes | `parse_epc()`, `epc_payload()`, `render_epc_image()`, `render_epc()`, `verify_epc_png` | EPC069-12 "BCD" payload (Finnish profile: UTF-8, max 331 bytes, level M, `ReqdExctnDt/` due date) both ways, written with zxing-cpp's QR writer at 12 px per module (0.51 mm at 600 dpi). `web/js/core.js` mirrors `parseEpc`/`epcPayload` and `gen_fixtures.py` checks both agree. |
 | CSV export | `CSV_FIELDS`, `to_record()`, `write_csv()`, `_csv_safe` | Standard and Excel-Nordic dialects, with a formula-injection guard. |
 | Batch import | `BATCH_COLUMNS`, `BatchRow`, `read_batch_csv()`, `_header_key` | CSV → one `BatchRow` per data row (valid `vb` or `error` + `field` + `line`). Shared by the GUI import and `--batch`. |
-| Reading images/PDFs | `READ_EXTS`, `expand_inputs()`, `ScanResult`, `_variants()`, `read_image()`, `read_file()` | zbar decoding with progressively heavier preprocessing (autocontrast, scaling, median filters, threshold, rotations, tilts). Stops at the first variant that yields a code. PDFs use the text layer and page render at 300 dpi. |
+| Reading images/PDFs | `READ_EXTS`, `expand_inputs()`, `ScanResult`, `_variants()`, `read_image()`, `read_file()` | zxing-cpp decoding (Code 128 and QR) with progressively heavier preprocessing (autocontrast, scaling, median filters, threshold, rotations, tilts). Stops at the first variant that yields a code. PDFs use the text layer and page render at 300 dpi. |
 | Settings & components | `_config_path`, `load_config`, `save_config`, `component_status()` | Per-OS settings file. `--deps` / *Check components* report. |
 | WSL integration | `IS_WSL`, `wsl_open`, `wsl_clipboard`, `wsl_default_dir`, `wsl_windows_env` | Printing, clipboard and default folder via Windows interop. |
 | UI strings | `LANGUAGES`, `T` | One dict per language, identical keys (enforced by a test). |
@@ -42,7 +43,7 @@ texts or validation here, regenerate them** (CI fails otherwise) and mirror the 
 | Self-test | `selftest()`, `_t_core`, `_t_create`, `_t_read`, `_t_batch`, `_t_platform`, `_t_gui` + `gui_*_tests` | See [Tests](#tests). |
 | CLI | `main()`, `_emit`, `_cli_lang`, `cli()`, `gui_main()` | argparse front end. `cli`/`gui_main` are the packaged entry points. |
 
-Optional imports are handled once at the top: without tkinter the CLI still works, without pyzbar
+Optional imports are handled once at the top: without tkinter the CLI still works, without zxing-cpp
 reading and the read-back check are disabled, and without pypdfium2 PDFs are disabled.
 
 ## Data flow
@@ -50,7 +51,7 @@ reading and the read-back check are disabled, and without pypdfium2 PDFs are dis
 ```text
  text / e-mail ──► iter_codes ─┐
  54 digits ────────────────────┤
- photo / scan / PDF ─► read_file ─► read_image (zbar) ─┤
+ photo / scan / PDF ─► read_file ─► read_image (zxing) ─┤
  payment details ─► build_code ────────────────────────┼──► parse() ──► VirtualBarcode
  CSV rows ─► read_batch_csv (build_code / parse) ──────┘                   │
                                                                           ├─► render_image / render ─► PNG · SVG
@@ -105,8 +106,8 @@ runs on Windows and Linux precisely to catch this.
 | `create` | ≈295 | All official invoices rebuilt from their printed fields in varied input styles, 150 random round trips, reference helpers, amount/date parsing, every invalid field mapped to the right `FieldError.field`, every CLI switch |
 | `read/csv` | ≈60 | CSV in both dialects, injection guard, images rotated/tilted/scaled/noisy/JPEG, two codes in one image, non-bank barcodes rejected, image-only/text-only/empty PDFs, text extraction with stray digits, CLI `--read` |
 | `batch` | ≈32 | Batch CSV in English/Finnish/Swedish/Norwegian headers, `,`/`;`/tab, UTF-8/BOM/cp1252, line numbers and fields of bad rows, re-import of exports, 60 random rows, CLI `--batch` with every output, `--read` with folders and wildcards, console languages and the saved-language fallback |
-| `platform` | ≈15 | Settings path per OS, legacy settings, consoles that can't print `✓`/`€`, no display → exit 4, string-table completeness, Python 3.9 grammar |
-| `gui` | ≈240 | Clipboard pre-fill, fields and overdue colours, preview and read-back, invalid input, typing debounce, all 4 languages for every menu, help window and widget, shortcuts inside the text box, settings persistence, saving PNG/SVG/PDF, the Create form, file/clipboard reading, list and CSV export, **CSV import**, error reporting when rendering/preview/zbar fail, WSL integration (with stubbed Windows tools) |
+| `platform` | ≈15 | Settings path per OS, legacy settings, consoles that can't print `✓`/`€`, no display → exit 4, string-table completeness, Python 3.11 grammar |
+| `gui` | ≈240 | Clipboard pre-fill, fields and overdue colours, preview and read-back, invalid input, typing debounce, all 4 languages for every menu, help window and widget, shortcuts inside the text box, settings persistence, saving PNG/SVG/PDF, the Create form, file/clipboard reading, list and CSV export, **CSV import**, error reporting when rendering/preview/the reader fail, WSL integration (with stubbed Windows tools) |
 
 Random data comes from fixed seeds (`run × prime`), so a failure can be reproduced by running the
 same number of runs. The generators (`random_case`, `mk_iban`, `mk_rf`, `fi_ref`) are independent
@@ -140,7 +141,7 @@ Tk's `<Control-1>` means Ctrl + *mouse button* 1; the digit key is `<Control-Key
 pull request, and can be started by hand from the Actions tab. Tag pushes are excluded because a
 version tag points at a commit that was already tested.
 
-- Windows, Ubuntu 22.04 and Ubuntu 24.04 × Python 3.9 and 3.12
+- Windows, Ubuntu 22.04 and Ubuntu 24.04 × Python 3.11 and 3.13
 - `pip install -r requirements.txt`, `--deps`, `--selftest 2` (Linux under `xvfb-run`)
 - `pip install .` and a smoke test of the installed `vcode2bar` command, including `--batch` on the
   example file
@@ -159,7 +160,7 @@ read from `__version__`. It provides two commands:
 - `vcode2bar` → `vcode2bar:cli`
 - `vcode2bar-gui` → `vcode2bar:gui_main` (a GUI script: no console window on Windows)
 
-Optional extras: `pip install ".[read]"` also installs pyzbar and pypdfium2.
+Optional extras: `pip install ".[read]"` also installs zxing-cpp and pypdfium2.
 
 ## Releasing a new version (archive policy)
 

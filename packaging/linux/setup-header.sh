@@ -3,10 +3,10 @@
 #
 #   sh vcode2bar-@VERSION@-linux-x64-setup.sh [options]
 #
-#   --yes                 answer yes to every question (unattended install)
+#   --yes                 unattended install (accepted for compatibility: there are no questions)
 #   --prefix DIR          install under DIR (default: ~/.local, or /usr/local when run as root)
-#   --no-prerequisites    don't check or install the ZBar library
-#   --prerequisites-only  only check and install the ZBar library, then stop
+#   --no-prerequisites    don't check the system (the program needs no extra packages)
+#   --prerequisites-only  only check the system, then stop
 #   --uninstall           remove an installed vcode2bar (from the same prefix)
 #   --help                show this help
 #
@@ -42,20 +42,6 @@ BINDIR="$PREFIX/bin"
 APPSDIR="$PREFIX/share/applications"
 ICONDIR="$PREFIX/share/icons/hicolor/256x256/apps"
 
-ask() {   # ask "question" -> 0 for yes
-    [ "$YES" = 1 ] && return 0
-    [ -t 0 ] || return 1                        # no terminal to answer from: treat as "no"
-    printf '%s [Y/n] ' "$1"
-    read -r answer || return 1
-    case "$answer" in ""|y|Y|yes|Yes|YES) return 0 ;; *) return 1 ;; esac
-}
-
-as_root() {
-    if [ "$(id -u)" = 0 ]; then "$@"
-    elif command -v sudo >/dev/null 2>&1; then sudo "$@"
-    else die "installing the package needs root rights: run '$*' as root"; fi
-}
-
 # ---------------------------------------------------------------- uninstall
 if [ "$UNINSTALL" = 1 ]; then
     [ -d "$LIBDIR" ] || die "vcode2bar is not installed under $PREFIX"
@@ -67,59 +53,17 @@ if [ "$UNINSTALL" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- prerequisites
-have_lib() {   # have_lib libzbar.so.0
+# Everything the program needs is in the package (the barcode reader ZXing-C++ included);
+# only the window needs a desktop.
+have_lib() {   # have_lib libX11.so.6
     if command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q "$(echo "$1" | sed 's/\./\\./g')"; then return 0; fi
     for d in /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu /usr/local/lib; do
         ls "$d/$1"* >/dev/null 2>&1 && return 0
     done
     return 1
 }
-have_zbar() { have_lib libzbar.so.0; }
-
-package_manager() {
-    for pm in apt-get dnf zypper pacman; do
-        command -v "$pm" >/dev/null 2>&1 && { echo "$pm"; return 0; }
-    done
-}
-
-zbar_install_text() {   # what will be run, for the question
-    case "$1" in
-        apt-get) echo "apt-get install libzbar0t64 (libzbar0 on older systems)" ;;
-        dnf) echo "dnf install zbar-libs" ;;
-        zypper) echo "zypper install libzbar0" ;;
-        pacman) echo "pacman -S zbar" ;;
-    esac
-}
-
-install_zbar() {
-    case "$1" in
-        apt-get)
-            as_root apt-get update -qq || true          # a fresh system may have no package lists yet
-            if apt-cache show libzbar0t64 >/dev/null 2>&1; then pkg=libzbar0t64; else pkg=libzbar0; fi
-            as_root apt-get install -y "$pkg" ;;
-        dnf) as_root dnf install -y zbar-libs ;;
-        zypper) as_root zypper --non-interactive install libzbar0 ;;
-        pacman) as_root pacman -S --noconfirm --needed zbar ;;
-    esac
-}
 
 if [ "$PREREQ" = 1 ]; then
-    if have_zbar; then
-        say "Prerequisite: ZBar library ............ found"
-    else
-        say "Prerequisite: ZBar library ............ MISSING"
-        say "  vcode2bar needs it to read barcodes from photos, scans and PDFs and for the read-back"
-        say "  check. Everything else works without it."
-        pm=$(package_manager || true)
-        if [ -z "$pm" ]; then
-            say "  No supported package manager found: install ZBar (libzbar.so.0) with your system's tools."
-        elif ask "  Install it now with: $(zbar_install_text "$pm") ?"; then
-            install_zbar "$pm" || say "  Installing ZBar failed; vcode2bar still works, without image reading."
-            have_zbar && say "  ZBar installed."
-        else
-            say "  Skipped. You can install it later with: $(zbar_install_text "$pm")"
-        fi
-    fi
     if ! have_lib libX11.so.6; then
         say "Note: no X11 libraries found - the window (GUI) needs a desktop; the command line works without."
     fi

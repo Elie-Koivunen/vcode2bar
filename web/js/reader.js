@@ -4,8 +4,10 @@
  *
  * Barcode decoding: ZXing-C++ via zxing-wasm (vendor/zxing-wasm, MIT). PDFs: PDF.js
  * (vendor/pdfjs, Apache-2.0). Both are loaded only when first needed and served from this site.
- * Like the Python version, every barcode found is validated as a virtual barcode; other barcodes
- * are reported as "ignored", and harder variants (bigger, tilted) are tried until a code turns up.
+ * Like the Python version, every Code 128 found is validated as a virtual barcode and every QR code
+ * as an EPC payment QR code; other barcodes are reported as "ignored", and harder variants (bigger,
+ * tilted) are tried until a code turns up. Creating EPC QR codes uses zxing-wasm's writer build,
+ * loaded only when a QR code is saved.
  *
  * Copyright (c) 2026 Elie Koivunen
  * SPDX-License-Identifier: LGPL-3.0-only
@@ -33,6 +35,41 @@
       zxingReady.catch(() => { zxingReady = null; });
     }
     return zxingReady;
+  }
+
+  let writerReady = null;
+  /** The zxing-wasm writer (creating QR codes). Its script defines the same global name as the
+   *  reader's, so the reader's module object is kept before the writer's replaces the global. */
+  function zxingWriter() {
+    if (!writerReady) {
+      writerReady = zxing().then((reader) => new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = vendor("zxing-wasm/zxing-writer.iife.js");
+        s.onload = () => { const w = root.ZXingWASM; root.ZXingWASM = reader; resolve(w); };
+        s.onerror = () => { root.ZXingWASM = reader; reject(new Error("could not load the QR code writer")); };
+        document.head.appendChild(s);
+      })).then((W) => W.prepareZXingModule({
+        overrides: { locateFile: (path, prefix) => (path.endsWith(".wasm") ? vendor("zxing-wasm/" + path) : prefix + path) },
+        fireImmediately: true,
+      }).then(() => W));
+      writerReady.catch(() => { writerReady = null; });
+    }
+    return writerReady;
+  }
+
+  /** QR modules of an EPC payload (error correction level M), as rows of booleans (true = dark). */
+  async function epcMatrix(payload) {
+    const W = await zxingWriter();
+    const r = await W.writeBarcode(payload, { format: "QRCode", options: "ecLevel=M", scale: 1, addQuietZones: false });
+    if (r.error) throw new Error(r.error);
+    const { data, width, height } = r.symbol;
+    const rows = [];
+    for (let y = 0; y < height; y++) {
+      const row = [];
+      for (let x = 0; x < width; x++) row.push(data[y * width + x] < 128);
+      rows.push(row);
+    }
+    return rows;
   }
 
   let pdfjsReady = null;
@@ -150,28 +187,40 @@
 
   const imageData = (c) => c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
 
-  const OPTIONS = { formats: ["Code128"], tryHarder: true, tryRotate: true, tryInvert: true,
+  const OPTIONS = { formats: ["Code128", "QRCode"], tryHarder: true, tryRotate: true, tryInvert: true,
                     tryDownscale: true, maxNumberOfSymbols: 8 };
+  const isQr = (r) => /^QRCode/.test(r.format) || r.symbology === "QRCode";
+
+  /** A read result -> a parsed code (bank barcode or EPC QR code). Throws VC.VCError. */
+  function parseResult(r) {
+    return isQr(r) ? VC.parseEpc(r.text) : VC.parse(r.text);
+  }
 
   /**
-   * Decode every Code 128 in a canvas; validate each as a virtual barcode.
+   * Decode every Code 128 and QR code in a canvas; validate each as a virtual barcode or as an
+   * EPC payment QR code. The same payment as bank barcode and QR code counts once.
    * Returns {source, codes: [vb], rejected: [text], error}.
    */
   async function readCanvas(c, source) {
     const Z = await zxing();
     const res = { source: source || "image", codes: [], rejected: [], error: "" };
-    const seen = new Set();
+    const seen = new Set(), raws = new Set();
     for (const v of variants(c)) {
       const found = await Z.readBarcodes(imageData(v), OPTIONS);
       for (const r of found) {
-        if (!r.isValid || seen.has(r.text)) continue;
-        seen.add(r.text);
+        const key = (isQr(r) ? "Q" : "C") + r.text;
+        if (!r.isValid || seen.has(key)) continue;
+        seen.add(key);
+        let vb;
         try {
-          res.codes.push(VC.parse(r.text));
+          vb = parseResult(r);
         } catch (e) {
           if (!(e instanceof VC.VCError)) throw e;
-          res.rejected.push(`${r.text.slice(0, 60)} (${e.message})`);
+          if (isQr(r) && !r.text.startsWith("BCD")) continue;      // some other QR code (a web link etc.)
+          res.rejected.push(`${r.text.replace(/\r/g, " ").replace(/\n/g, " | ").slice(0, 60)} (${e.message})`);
+          continue;
         }
+        if (!raws.has(vb.raw)) { raws.add(vb.raw); res.codes.push(vb); }
       }
       if (res.codes.length) break;
     }
@@ -190,11 +239,11 @@
   /** Quick single pass for camera frames. */
   async function readFrame(c) {
     const Z = await zxing();
-    const found = await Z.readBarcodes(imageData(c), { formats: ["Code128"], tryHarder: true, tryRotate: true,
-                                                        maxNumberOfSymbols: 2 });
+    const found = await Z.readBarcodes(imageData(c), { formats: ["Code128", "QRCode"], tryHarder: true,
+                                                        tryRotate: true, maxNumberOfSymbols: 2 });
     for (const r of found) {
       if (!r.isValid) continue;
-      try { return VC.parse(r.text); } catch (e) { /* not a bank barcode: keep looking */ }
+      try { return parseResult(r); } catch (e) { /* not a bank barcode / payment QR code: keep looking */ }
     }
     return null;
   }
@@ -213,7 +262,13 @@
     const found = new Map();
     const lib = await pdfjs();
     const task = lib.getDocument({ data: bytes.slice(), isEvalSupported: false });
-    const doc = await task.promise;
+    let doc;
+    try {
+      doc = await task.promise;
+    } catch (e) {
+      await task.destroy().catch(() => {});
+      return { ...res, error: `not a readable PDF: damaged or password-protected (${e && e.message || e})` };
+    }
     try {
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
@@ -301,6 +356,6 @@
     });
   }
 
-  root.VCReader = { zxing, pdfjs, readCanvas, readFile, readPdf, readFrame, verifyCanvas, blobToCanvas, scanCamera,
-                    rotated, toCanvas };
+  root.VCReader = { zxing, zxingWriter, epcMatrix, pdfjs, readCanvas, readFile, readPdf, readFrame, verifyCanvas,
+                    blobToCanvas, scanCamera, rotated, toCanvas };
 })(typeof window !== "undefined" ? window : globalThis);

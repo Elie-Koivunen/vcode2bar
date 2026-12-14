@@ -218,6 +218,72 @@
     return code;
   }
 
+  // ------------------------------------------------------------------ EPC payment QR code
+  // EPC069-12 as profiled by Finanssiala ("QR-koodin käyttö tilisiirtolomakkeella"); mirrors
+  // parse_epc / epc_payload in vcode2bar.py (same rules, same messages).
+  const EPC_MAX_BYTES = 331;
+  const BIC_RE = /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/;
+
+  /** EPC payment QR payload ("BCD" ...) -> the same object as parse(). Throws VCError. */
+  function parseEpc(text) {
+    const lines = String(text == null ? "" : text).split(/\r?\n/);
+    if (lines[0] !== "BCD") throw new VCError("not an EPC payment QR code");
+    while (lines.length < 12) lines.push("");
+    const [, version, charset, ident, bic, name, ibanIn, amount, , sref, uref, info] = lines;
+    if (!["001", "002"].includes(version) || ident !== "SCT" || !/^[1-8]$/.test(charset)) {
+      throw new VCError("EPC QR code: unsupported version or header");
+    }
+    if (!name.trim()) throw new VCError("EPC QR code: the recipient's name is missing");
+    if (version === "001" && !bic) throw new VCError("EPC QR code: version 001 needs a BIC");
+    const iban = ibanIn.replace(/\s/g, "").toUpperCase();
+    if (!iban.startsWith("FI")) {
+      throw new VCError(`EPC QR code: account ${iban.slice(0, 2) || "?"}... is not Finnish, ` +
+                        "so there is no bank barcode for it");
+    }
+    let amt = "";
+    if (amount) {
+      const m = /^EUR(\d{1,9}(?:\.\d{1,2})?)$/.exec(amount);
+      if (!m) throw new VCError(`EPC QR code: invalid amount '${amount}'`);
+      amt = m[1];
+      const [i, f = ""] = amt.split(".");
+      if (Number(i) * 100 + Number(f.padEnd(2, "0")) > MAX_CENTS) {
+        throw new VCError(`EPC QR code: amount ${amt} EUR exceeds the bank barcode maximum 999999.99`);
+      }
+    }
+    if (!sref) {
+      throw new VCError("EPC QR code: no reference number (a bank barcode needs one)" +
+                        (uref ? " - it has a free-text message instead" : ""));
+    }
+    const due = /^ReqdExctnDt\/(\d{4}-\d{2}-\d{2})/.exec(info);
+    try {
+      return parse(buildCode(iban, amt, sref, due ? due[1] : ""));
+    } catch (e) {
+      if (e instanceof VCError) throw new VCError(`EPC QR code: ${e.message}`);
+      throw e;
+    }
+  }
+
+  /** The EPC payment QR payload for a parsed code; NAME is the recipient (not in the bank barcode). */
+  function epcPayload(vb, name, bic) {
+    const n = String(name == null ? "" : name).split(/\s+/).filter(Boolean).join(" ");
+    if (!n) throw new VCError("The recipient's name is required for an EPC QR code", "name");
+    if ([...n].length > 70) throw new VCError("The recipient's name can be at most 70 characters", "name");
+    const b = String(bic == null ? "" : bic).replace(/\s/g, "").toUpperCase();
+    if (b && !BIC_RE.test(b)) throw new VCError(`Invalid BIC: ${b} (8 or 11 letters/digits, e.g. OKOYFIHH)`, "bic");
+    if (!/^[0-9A-Za-z]+$/.test(vb.reference)) {
+      throw new VCError("The RF reference contains letters and isn't in the bank barcode", "reference");
+    }
+    const lines = ["BCD", b ? "001" : "002", "1", "SCT", b, n, vb.iban,
+      vb.cents ? `EUR${Math.floor(vb.cents / 100)}.${pad(vb.cents % 100, 2)}` : "", "", vb.reference, "",
+      vb.due ? `ReqdExctnDt/${vb.due}` : ""];
+    while (lines[lines.length - 1] === "") lines.pop();
+    const payload = lines.join("\n");
+    if (new TextEncoder().encode(payload).length > EPC_MAX_BYTES) {
+      throw new VCError("EPC QR code payload is over 331 bytes", "name");
+    }
+    return payload;
+  }
+
   // ------------------------------------------------------------------ Code 128 set C
   /** Symbol values: START C (105), 27 digit pairs, checksum. */
   function code128Values(code) {
@@ -492,7 +558,7 @@
 
   root.VC = {
     VCError, parse, parseAmount, parseDue, fiReference, rfReference, normalizeIban, normalizeReference,
-    buildCode, code128Modules, code128Checksum, iterCodes, extractCode, fmtIban, fmtAmount, fmtRef, fmtDue,
+    buildCode, parseEpc, epcPayload, code128Modules, code128Checksum, iterCodes, extractCode, fmtIban, fmtAmount, fmtRef, fmtDue,
     daysOverdue, CSV_FIELDS, toRecord, writeCsv, csvSafe, readBatchCsv, decodeText, asciiSafe,
     BATCH_COLUMNS, RF_NON_NUMERIC, _internal: { ibanOk, rfOk, fiCheckDigit, mod97, toNumeric, csvReader },
   };

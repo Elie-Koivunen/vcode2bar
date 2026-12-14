@@ -137,6 +137,33 @@
     return setPngDpi(bytes, SPEC.dpi);
   }
 
+  // ------------------------------------------------------------------ EPC QR code
+  // As in vcode2bar.py: 12 px modules at 600 dpi (0.51 mm; the Finnish guide asks for at least
+  // 0.5 mm) and a quiet zone of 4 modules.
+  const QR = { modulePx: 12, quiet: 4 };
+
+  function qrCanvas(matrix) {
+    const n = matrix.length, size = (n + 2 * QR.quiet) * QR.modulePx;
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#000";
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        if (matrix[y][x]) ctx.fillRect((x + QR.quiet) * QR.modulePx, (y + QR.quiet) * QR.modulePx, QR.modulePx, QR.modulePx);
+      }
+    }
+    return c;
+  }
+
+  async function qrPng(matrix) {
+    const c = qrCanvas(matrix);
+    const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+    return setPngDpi(new Uint8Array(await blob.arrayBuffer()), SPEC.dpi);
+  }
+
   // ------------------------------------------------------------------ PDF (A4)
   // Windows-1252 (WinAnsiEncoding) for the standard Helvetica font: covers ä ö å ø æ € and –.
   const CP1252_EXTRA = { "€": 0x80, "‚": 0x82, "„": 0x84, "…": 0x85, "–": 0x96, "—": 0x97, "‘": 0x91,
@@ -239,5 +266,5 @@
     return u;
   }
 
-  root.VCRender = { SPEC, barRuns, geometry, svg, canvas, png, setPngDpi, crc32, pdf, pdfString };
+  root.VCRender = { SPEC, QR, barRuns, geometry, svg, canvas, png, qrCanvas, qrPng, setPngDpi, crc32, pdf, pdfString };
 })(typeof window !== "undefined" ? window : globalThis);
