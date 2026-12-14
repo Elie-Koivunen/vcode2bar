@@ -1,5 +1,5 @@
 ; vcode2bar - Windows installer (Inno Setup 6.1 or newer). Built by packaging/build.py, which passes:
-;   /DAppVersion=1.5.0 /DSourceDir=<PyInstaller output folder> /DOutputDir=<folder> /DRepoDir=<repository>
+;   /DAppVersion=1.6.0 /DSourceDir=<PyInstaller output folder> /DOutputDir=<folder> /DRepoDir=<repository>
 ;   /DAppName /DAppPublisher /DAppURL /DAppWebURL /DAppContact   (read from project.ini - not written here)
 ;
 ; Silent installs:  setup.exe /VERYSILENT /CURRENTUSER [/DIR=...] [/TASKS="desktopicon,addtopath"]

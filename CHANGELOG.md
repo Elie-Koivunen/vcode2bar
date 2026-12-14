@@ -5,10 +5,12 @@ This repository holds the latest version. Earlier versions (1.2.0–1.4.0), thei
 complete earlier history are kept in the
 [vibe repository's vcode2bar archive](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive).
 
-## Unreleased
+## 1.6.0 – 2026-12-14
+
+zxing-cpp instead of ZBar, EPC QR codes (SEPA payment QR), Python 3.11+, and the move to LGPL-3.0-only.
 
 ### Changed
-- **Licence: LGPL-3.0-only** (was PolyForm Noncommercial 1.0.0), from the next release after 1.5.0.
+- **Licence: LGPL-3.0-only** (was PolyForm Noncommercial 1.0.0), from 1.6.0.
   - [LICENSE](LICENSE) holds the GNU LGPL 3.0 text, and [LICENSE.GPL](LICENSE.GPL) the GNU GPL 3.0
     text it builds on. Both go into every package and onto the web version.
   - `pyproject.toml` and `project.ini` use the SPDX id `LGPL-3.0-only`.

@@ -227,7 +227,7 @@ vcode2bar/
 
 ## Versions
 
-The current version is **1.5.0** (tag `vcode2bar-v1.5.0`), shared by the Python and web editions
+The current version is **1.6.0** (tag `vcode2bar-v1.6.0`), shared by the Python and web editions
 and the packages.
 This repository holds the latest version only. Earlier versions are kept unchanged in the
 [vibe repository's vcode2bar archive](https://github.com/Elie-Koivunen/vibe/tree/main/vcode2bar/archive):

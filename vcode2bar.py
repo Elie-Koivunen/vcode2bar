@@ -51,7 +51,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 
 try:
     from PIL import Image, ImageDraw, ImageFont
