@@ -120,7 +120,8 @@ def main() -> None:
                            ["40905", "868516259619897"] + [v.fi_reference(str(rng.randint(100, 10**19 - 1))) for _ in range(30)]]
     amounts = ["1 234,56", "1.234,56", "1,234.56", "12,5 €", "EUR 7", "", "999999,99", "0,05", "7", "10.10", "1 000,00"]
     out["amounts"] = [{"text": t, "cents": int(v.parse_amount(t) * 100)} for t in amounts]
-    out["amount_errors"] = ["1000000", "12,345", "-5", "abc", "1,2,3", "5."]
+    out["amount_errors"] = ["1000000", "12,345", "-5", "abc", "1,2,3", "5.", "12€50", "12 EUR 50",
+                            "12 50", "1 2 3", "12 34,50", "1€500", "1EUR234"]
     dues = ["08.09.2026", "2026-09-08", "8.9.2026", "08.09.26", "08/09/2026", "", " 1.1.2000 ", "31.12.68"]
     out["dues"] = [{"text": t, "due": (lambda d: d.isoformat() if d else None)(v.parse_due(t))} for t in dues]
     out["due_errors"] = ["31.02.2026", "01.01.1999", "tomorrow", "2026-13-01", "24.12.99", "01.01.69", "29.02.2027"]

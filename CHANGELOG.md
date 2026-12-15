@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org/) and are tagged `vcode2bar-v<version>` in git.
 Versions before 1.4.0 are no longer published.
 
+## Unreleased
+
+### Fixed
+- **Amount field:** a currency sign or a space inside a number no longer joins the digits. `12€50`,
+  `12 EUR 50` and `12 50` were read as 1250.00 €; they are now refused as invalid amounts. A currency
+  sign or `EUR` is accepted before or after the number, and a space only between groups of three
+  digits (`1 234,56`). The same rule applies in the desktop program, the command line and the web
+  version ([#4](https://github.com/Elie-Koivunen/vcode2bar/issues/4)).
+
 ## 1.6.0 – 2026-12-14
 
 zxing-cpp instead of ZBar, EPC QR codes (SEPA payment QR), Python 3.11+, and the move to LGPL-3.0-only.

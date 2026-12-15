@@ -112,8 +112,15 @@
 
   /** "1 234,56" / "1234.56" / "12,5 €" / "" (open amount) -> integer cents. */
   function parseAmount(text) {
+    const bad = () => new VCError(`Invalid amount: '${text}' (use e.g. 1234,56; max 2 decimals)`, "amount");
+    // a currency sign or code only before or after the number, a space only between groups of
+    // three digits: 12€50, 12 EUR 50 and 12 50 are refused, never joined up into 1250
     let s = typeof text === "number" ? String(text)
-      : String(text == null ? "" : text).replace(/[\s €]|EUR/gi, "");
+      : String(text == null ? "" : text).replace(/^\s*(?:€|EUR)\s*|\s*(?:€|EUR)\s*$/gi, "").trim();
+    if (/\s/.test(s)) {
+      if (!/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?$/.test(s)) throw bad();
+      s = s.replace(/\s/g, "");
+    }
     if (s === "") return 0;
     if (s.includes(",") && s.includes(".")) {          // the last separator is the decimal one
       const decSep = s.lastIndexOf(",") > s.lastIndexOf(".") ? "," : ".";
@@ -121,7 +128,7 @@
     }
     s = s.split(",").join(".");
     const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(s);
-    if (!m) throw new VCError(`Invalid amount: '${text}' (use e.g. 1234,56; max 2 decimals)`, "amount");
+    if (!m) throw bad();
     const intPart = m[1].replace(/^0+(?=\d)/, "");
     if (intPart.length > 6) throw new VCError(`Amount ${s} exceeds the barcode maximum 999999.99`, "amount");
     const cents = Number(intPart) * 100 + Number((m[2] || "").padEnd(2, "0"));

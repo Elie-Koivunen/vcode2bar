@@ -197,7 +197,13 @@ def parse_amount(text) -> Decimal:
     if isinstance(text, (int, float, Decimal)):
         s = str(text)
     else:
-        s = re.sub(r"[\s\u00a0€]|EUR", "", str(text or ""), flags=re.I)
+        # a currency sign or code only before or after the number, a space only between groups of
+        # three digits: 12€50, 12 EUR 50 and 12 50 are refused, never joined up into 1250
+        s = re.sub(r"^\s*(?:€|EUR)\s*|\s*(?:€|EUR)\s*$", "", str(text or ""), flags=re.I).strip()
+        if re.search(r"\s", s):
+            if not re.fullmatch(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?", s):
+                raise FieldError("amount", f"Invalid amount: {text!r} (use e.g. 1234,56; max 2 decimals)")
+            s = re.sub(r"\s", "", s)
     if s == "":
         return Decimal("0")
     if "," in s and "." in s:            # 1.234,56 or 1,234.56 -> last separator is the decimal one
@@ -3527,6 +3533,13 @@ def _t_create(seed):
     for txt, want in [("1 234,56", "1234.56"), ("1.234,56", "1234.56"), ("1,234.56", "1234.56"),
                       ("12,5 €", "12.5"), ("EUR 7", "7"), ("", "0"), ("999999,99", "999999.99")]:
         assert parse_amount(txt) == Decimal(want), txt; n += 1
+    assert parse_amount("1\u00a0234,56 €") == Decimal("1234.56") and parse_amount(" € 7 ") == Decimal("7"); n += 1
+    # a currency sign or a space inside the number is refused, never joined up (12€50 is not 1250)
+    for txt in ("12€50", "12 EUR 50", "12 50", "1 2 3", "12 34,50", "1€500", "1EUR234"):
+        try:
+            parse_amount(txt); raise AssertionError(f"{txt} accepted")
+        except FieldError as e:
+            assert e.field == "amount", txt; n += 1
     for txt, want in [("08.09.2026", date(2026, 9, 8)), ("2026-09-08", date(2026, 9, 8)),
                       ("8.9.2026", date(2026, 9, 8)), ("08.09.26", date(2026, 9, 8)), ("", None)]:
         assert parse_due(txt) == want, txt; n += 1
